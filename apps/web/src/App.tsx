@@ -557,6 +557,7 @@ const ClubWorkspaceContent = ({
   );
   const [events, setEvents] = useState<readonly GameLogEntry[]>(initialState.events);
   const [headEventId, setHeadEventId] = useState<string | null>(initialState.headEventId);
+  const [mafiaNightEntryId, setMafiaNightEntryId] = useState<string>();
   const [legacyLog, setLegacyLog] = useState<readonly LocalLogEntry[]>(initialState.legacyLog);
   const [resetReturnEventId, setResetReturnEventId] = useState<string | null>(
     initialState.resetReturnEventId,
@@ -1149,6 +1150,8 @@ const ClubWorkspaceContent = ({
       setEvents(nextEvents);
       setHeadEventId(created.entry.id);
       setResetReturnEventId(null);
+      if (before.phase !== "night-mafia" && created.after.phase === "night-mafia")
+        setMafiaNightEntryId(created.entry.id);
       setGame(displayedAfter);
       if (created.after.phase !== "finished") {
         setFinalResults(null);
@@ -2825,6 +2828,7 @@ const ClubWorkspaceContent = ({
           showTutorialHelp={showTutorialHelp}
           key={`${previewGame === null ? "live" : "preview"}-${renderedGameScreenMutationGeneration}`}
           game={previewGame ?? game}
+          mafiaNightEntryId={mafiaNightEntryId}
           hostView={hostView}
           phaseControlsTarget={phaseControlsTarget}
           onHostViewChange={(next) => {

@@ -156,6 +156,10 @@ fn player_fire(position: vec2f, distance: f32) -> vec4f {
 
 @fragment fn main(@builtin(position) position: vec4f) -> @location(0) vec4f {
   let distance = emitter_distance(position.xy);
+  // Shooting has its own pulsing rim. Paint only the original interior flame sheets.
+  if (cfg.variant == 3.0) {
+    return player_fire(position.xy, distance);
+  }
   if (cfg.variant < 0.5) {
     let glow = player_light(distance);
     if (cfg.pulse.z > 0.5) {

@@ -115,6 +115,7 @@ export const NightStage = ({
     };
     return (
       <HostBoard
+        mafiaShooting
         hostName={tableHostName}
         privacyHidden={false}
         onSeatPenalty={onSeatPenalty}

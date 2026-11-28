@@ -445,6 +445,15 @@ export const GlassScene = ({
       target.style.visibility = "hidden";
       layer.append(target);
       canvas = target;
+      target.addEventListener("capture-card-material", (event) => {
+        try {
+          if (canvas === target && renderer && !document.hidden)
+            renderer.draw(collect(performance.now()));
+          else event.preventDefault();
+        } catch {
+          event.preventDefault(); // Skip the optional capture, not the accepted night action.
+        }
+      });
       reportStatus("initializing");
       const version = generation;
       const current = () => !disposed && version === generation && !transparency.matches;

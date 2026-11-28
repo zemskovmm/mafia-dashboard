@@ -60,14 +60,14 @@ const LightingCanvas = ({
 
 export const VgpuPlayerLightingCanvas = ({
   kind,
-}: Readonly<{ kind: PlayerLightingKind | null }>) => {
+}: Readonly<{ kind: PlayerLightingKind | "mafia-flames" | null }>) => {
   const fancyEnabled = useFancyFeatures();
   const { requestedRenderer } = useLightingRenderer();
-  const descriptor = useMemo<VgpuLightingDescriptor | null>(
-    () =>
-      kind === null ? null : { kind: "player", ...playerColours[kind], fire: kind === "mafia" },
-    [kind],
-  );
+  const descriptor = useMemo<VgpuLightingDescriptor | null>(() => {
+    if (kind === null) return null;
+    if (kind === "mafia-flames") return { kind, ...playerColours.mafia };
+    return { kind: "player", ...playerColours[kind], fire: kind === "mafia" };
+  }, [kind]);
   if (!fancyEnabled || requestedRenderer !== "vgpu" || descriptor === null) return null;
   return (
     <LightingCanvas className="vgpu-lighting-canvas vgpu-player-lighting" descriptor={descriptor} />

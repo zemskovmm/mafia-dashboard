@@ -267,11 +267,19 @@ const assertRolePresentation = async (page, { masked, roleLighting, phase }) => 
         }),
       counts: shell.querySelector(".team-counts")?.getAttribute("aria-label"),
       roleCards: roleCards.length,
-      roleCanvas: roleCards.filter((card) => card.querySelector(".vgpu-player-lighting")).length,
-      roleCanvasVisible: roleCards.some((card) => {
-        const canvas = card.querySelector(".vgpu-player-lighting");
+      shootingLights: shell.querySelectorAll(".mafia-night-light").length,
+      litShooters: roleCards.filter((card) => {
+        const light = card.querySelector(":scope > .mafia-night-light");
+        if (!light || !card.matches(".status-active.is-mafia-shooter")) return false;
+        const glow = getComputedStyle(light, "::before");
+        return (
+          glow.visibility === "visible" && glow.boxShadow !== "none" && parseFloat(glow.opacity) > 0
+        );
+      }).length,
+      visibleRoleCanvases: roleCards.filter((card) => {
+        const canvas = card.querySelector('.vgpu-player-lighting[data-vgpu-ready="true"]');
         return canvas !== null && getComputedStyle(canvas).visibility === "visible";
-      }),
+      }).length,
       roleCss: roleCards.some((card) => {
         const style = getComputedStyle(card);
         return style.animationName !== "none" || style.boxShadow !== "none";
@@ -280,14 +288,21 @@ const assertRolePresentation = async (page, { masked, roleLighting, phase }) => 
       renderer: shell.closest(".app-shell")?.getAttribute("data-lighting-renderer"),
     };
   });
+  const lightsVisible =
+    phase === "night-mafia"
+      ? evidence.litShooters === evidence.roleCards &&
+        evidence.shootingLights === evidence.roleCards &&
+        evidence.visibleRoleCanvases === (evidence.renderer === "vgpu" ? evidence.roleCards : 0)
+      : evidence.renderer === "vgpu"
+        ? evidence.visibleRoleCanvases > 0
+        : evidence.roleCss;
   if (
     !evidence.phase.includes(`phase-${phase}`) ||
     (masked ? evidence.roles !== 0 : !evidence.roleFacesValid) ||
     (evidence.counts?.includes("hidden") ?? false) !== masked ||
     (masked && evidence.roleCards !== 0) ||
-    (roleLighting &&
-      (evidence.roleCards === 0 ||
-        (evidence.renderer === "vgpu" ? !evidence.roleCanvasVisible : !evidence.roleCss)))
+    (phase !== "night-mafia" && evidence.shootingLights !== 0) ||
+    (roleLighting && (evidence.roleCards === 0 || !lightsVisible))
   ) {
     throw new Error(
       `Role presentation leaked or was suppressed in ${phase}: ${JSON.stringify(evidence)}`,
@@ -3044,14 +3059,11 @@ try {
     const previewActions = await page
       .locator("main button:not([disabled]):visible")
       .allTextContents();
-    if (
-      JSON.stringify(previewActions.map((text) => text.trim())) !==
-      JSON.stringify(["Exit preview", "Reset game to this state"])
-    ) {
-      throw new Error(
-        `Preview game surface must expose exactly Exit and Reset: ${JSON.stringify(previewActions)}`,
-      );
-    }
+    assert.deepEqual(
+      previewActions.map((text) => text.trim()),
+      ["Table", "Ledger", "Exit preview", "Reset game to this state"],
+      "Read-only Preview must allow switching views, Exit and Reset, but no gameplay actions",
+    );
     await page.getByRole("region", { name: "Timer controls" }).waitFor();
     if (await page.getByRole("region", { name: "Voting order" }).count())
       throw new Error("Night-root preview exposed a stale daytime voting panel");
@@ -3527,8 +3539,25 @@ try {
       "-voting-cancelled.png",
     );
     await page.screenshot({ path: cancellationScreenshotPath, fullPage: true });
-    await page.getByRole("button", { name: "Begin night" }).click();
+    const canBurn = await page.evaluate(() => {
+      if (
+        document.hidden ||
+        matchMedia("(prefers-reduced-motion: reduce)").matches ||
+        document.querySelector(".app-shell")?.getAttribute("data-fancy-features") !== "on"
+      )
+        return false;
+      const gl = document.createElement("canvas").getContext("webgl");
+      gl?.getExtension("WEBGL_lose_context")?.loseContext();
+      return gl !== null;
+    });
+    const burn = page.locator(".game-shell .mafia-night-burn");
+    await expect(burn).toHaveCount(0);
+    await Promise.all([
+      canBurn && burn.waitFor({ state: "attached", timeout: 4_000 }),
+      page.getByRole("button", { name: "Begin night" }).click(),
+    ]);
     await page.getByRole("heading", { name: "Mafia shots" }).waitFor();
+    await expect(burn).toHaveCount(0);
     await assertRolePresentation(page, { masked: false, roleLighting: true, phase: "night-mafia" });
     await page.screenshot({
       path: tableScreenshotPath.replace(/\.png$/i, "-role-night-visible.png"),

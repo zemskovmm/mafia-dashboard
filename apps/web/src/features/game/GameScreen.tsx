@@ -24,6 +24,7 @@ import { FederationBestMoveStage } from "./FederationBestMoveStage.js";
 import { RulesBookHost } from "../rules/RulesBookHost.js";
 import type { RuleReferenceId } from "../rules/rule-references.js";
 import { NightStage } from "../night/NightStage.js";
+import { MafiaNightEntrance } from "../night/MafiaNightEntrance.js";
 import { usePlayerDisplayName } from "../players/player-display.js";
 import { HostBoard, HostPresentationContext } from "./HostBoard.js";
 import { HostViewSwitch } from "./HostViewSwitch.js";
@@ -43,6 +44,7 @@ import {
 
 interface GameScreenProps {
   readonly game: GameState;
+  readonly mafiaNightEntryId?: string;
   readonly hostView?: HostView;
   readonly phaseControlsTarget?: HTMLDivElement | null;
   readonly onHostViewChange?: (view: HostView) => void;
@@ -143,6 +145,7 @@ const phaseTitle = (game: GameState, t: GameTranslator): string => {
 
 export const GameScreen = ({
   game,
+  mafiaNightEntryId,
   hostView = "table",
   phaseControlsTarget = null,
   onHostViewChange = () => undefined,
@@ -169,6 +172,7 @@ export const GameScreen = ({
   clubName,
 }: GameScreenProps) => {
   const { t, formatList } = useMessages(gameMessages);
+  const boardRef = useRef<HTMLElement>(null);
   const displayName = usePlayerDisplayName();
   const opening = [
     "mafia-planning",
@@ -566,8 +570,15 @@ export const GameScreen = ({
           }}
         />
         <main
+          ref={boardRef}
           className={`game-shell phase-${game.phase}${mode === "preview" ? " is-history-preview" : ""} is-table-cycle-${tableCycle} host-view-${hostView}`}
         >
+          <MafiaNightEntrance
+            board={boardRef}
+            entryId={mafiaNightEntryId}
+            players={game.players}
+            shooting={mode === "live" && hostView === "table" && game.phase === "night-mafia"}
+          />
           <header className="game-header">
             {clubLogo === null ? null : (
               <img className="active-club-header-logo" src={clubLogo} alt="" />

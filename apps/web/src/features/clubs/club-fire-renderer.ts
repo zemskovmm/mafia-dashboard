@@ -128,6 +128,8 @@ export function computeBurnGeometry(
 
 export interface FireSurface {
   front: readonly FirePoint[];
+  /** An open sweep uses a fixed outward normal; closed contours use radial/edge normals. */
+  openNormal?: FirePoint;
   clip: FireRect;
   energy: number;
   kind: "card" | "burn";
@@ -362,6 +364,7 @@ export function createClubFireRenderer(canvas: HTMLCanvasElement): ClubFireRende
             [0, 0],
           );
           const normals = front.map((_, i) => {
+            if (surface.openNormal) return surface.openNormal;
             if (kind === "burn") {
               // Radial offsets cannot fold over each other at jagged angular
               // valleys, unlike a wide normal extrusion of a ragged polygon.
@@ -385,7 +388,7 @@ export function createClubFireRenderer(canvas: HTMLCanvasElement): ClubFireRende
             const scaledDistance = distance * thickness;
             const radius = Math.hypot(point[0] - centre[0]!, point[1] - centre[1]!);
             const safeDistance =
-              kind === "burn"
+              kind === "burn" && !surface.openNormal
                 ? surface.inward
                   ? Math.min(scaledDistance, Math.max(0, radius - 1))
                   : Math.max(scaledDistance, 1 - radius)
@@ -397,7 +400,8 @@ export function createClubFireRenderer(canvas: HTMLCanvasElement): ClubFireRende
               1,
             );
           };
-          for (let i = 0; i < front.length; i++) {
+          const edges = surface.openNormal ? front.length - 1 : front.length;
+          for (let i = 0; i < edges; i++) {
             const next = (i + 1) % front.length;
             for (let j = 0; j < levels.length - 1; j++) {
               const a = levels[j]!,

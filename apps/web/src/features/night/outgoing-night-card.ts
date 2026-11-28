@@ -1,0 +1,114 @@
+/** Copy only the painted background surfaces, never another table or its controls. */
+function localBackdrop(card: HTMLElement, rect: DOMRect) {
+  const crop = document.createElement("div");
+  crop.className = "mafia-night-before__material";
+  const shell = card.closest(".app-shell");
+  if (!shell) return crop;
+  const layer = (element: Element | null | undefined, pseudo?: string) => {
+    if (!element) return;
+    const style = getComputedStyle(element, pseudo);
+    if (pseudo && (style.content === "none" || style.content === "normal")) return;
+    const r = element.getBoundingClientRect();
+    const copy = document.createElement("div");
+    Object.assign(copy.style, {
+      position: "absolute",
+      left: `${((r.left - rect.left) / rect.width) * 100}%`,
+      top: `${((r.top - rect.top) / rect.height) * 100}%`,
+      width: `${(r.width / rect.width) * 100}%`,
+      height: `${(r.height / rect.height) * 100}%`,
+      background: style.background,
+      border: style.border,
+      borderRadius: style.borderRadius,
+      boxShadow: style.boxShadow,
+      opacity: style.opacity,
+    });
+    crop.append(copy);
+  };
+  layer(shell.closest(".app-background-root")?.querySelector(":scope > .app-background"));
+  layer(shell, "::before");
+  layer(card.closest(".table-workspace"));
+  layer(card.closest(".round-table"));
+  layer(card.closest(".round-table"), "::before");
+  return crop;
+}
+
+/** The shared scene and table light are painted behind the DOM, not inside the button. */
+function captureMaterial(
+  face: HTMLElement,
+  card: HTMLElement,
+  layers: readonly HTMLCanvasElement[],
+) {
+  const rect = card.getBoundingClientRect();
+  if (!rect.width || !rect.height) throw new Error("Card is not visible");
+  if (!layers.some((c) => c.matches(".glass-scene-canvas"))) face.append(localBackdrop(card, rect));
+  if (!layers.length) return;
+  const pixels = document.createElement("canvas");
+  pixels.className = "mafia-night-before__material";
+  const scale = Math.min(window.devicePixelRatio || 1, 2);
+  pixels.width = Math.max(1, Math.round(rect.width * scale));
+  pixels.height = Math.max(1, Math.round(rect.height * scale));
+  const ctx = pixels.getContext("2d");
+  if (!ctx) throw new Error("Card material unavailable");
+  for (const layer of layers) {
+    const bounds = layer.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) continue;
+    const sx = layer.width / bounds.width,
+      sy = layer.height / bounds.height;
+    ctx.drawImage(
+      layer,
+      (rect.x - bounds.x) * sx,
+      (rect.y - bounds.y) * sy,
+      rect.width * sx,
+      rect.height * sy,
+      0,
+      0,
+      pixels.width,
+      pixels.height,
+    );
+  }
+  face.append(pixels);
+}
+
+/** Keep only the already-visible card. Never reconstruct an outgoing role from game state. */
+export function captureOutgoingCard(card: HTMLElement, backdrops: readonly HTMLCanvasElement[]) {
+  const face = document.createElement("div");
+  face.className = "mafia-night-before";
+  face.inert = true;
+  face.setAttribute("aria-hidden", "true");
+  const style = getComputedStyle(card);
+  for (const property of [
+    "background",
+    "border",
+    "border-radius",
+    "box-shadow",
+    "color",
+    "font",
+    "text-align",
+    "padding",
+    "gap",
+    "--liquid-state-rgb",
+    "--liquid-card-rim",
+    "--liquid-card-contrast-floor",
+  ])
+    face.style.setProperty(property, style.getPropertyValue(property));
+
+  if (card.hasAttribute("data-player-glass")) captureMaterial(face, card, backdrops);
+
+  for (const child of card.children) {
+    const s = getComputedStyle(child);
+    if (s.display === "none" || s.visibility === "hidden" || s.opacity === "0") continue;
+    const copy = child.cloneNode(true) as HTMLElement;
+    // Keep public marks, masked artwork and the original label backing; don't
+    // copy the native seat, its actions, or register a second interactive card.
+    for (const property of ["position", "inset", "z-index", "background", "border-radius"])
+      copy.style.setProperty(property, s.getPropertyValue(property));
+    if (child instanceof HTMLCanvasElement && copy instanceof HTMLCanvasElement)
+      copy.getContext("2d")?.drawImage(child, 0, 0);
+    const originals = child.querySelectorAll("canvas");
+    copy
+      .querySelectorAll("canvas")
+      .forEach((canvas, i) => canvas.getContext("2d")?.drawImage(originals[i]!, 0, 0));
+    face.append(copy);
+  }
+  return face;
+}

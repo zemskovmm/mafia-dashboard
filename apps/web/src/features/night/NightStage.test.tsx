@@ -64,6 +64,21 @@ const Harness = ({
 };
 
 describe("NightStage", () => {
+  it("resumes with flames and a glow on living Mafia and Don only, without replaying ignition", () => {
+    const base = createDayGame();
+    const inactive = base.players.find(({ role }) => role === "mafia")!;
+    const game = beginNight(markPlayerInactive(base, inactive.seat, "eliminated"));
+    const { container } = render(<Harness initial={game} />);
+    const shooters = game.players.filter((p) => p.status === "active" && p.team === "black");
+    for (const selector of [".mafia-night-light", ".player-seat .vgpu-player-lighting"]) {
+      const seats = [...container.querySelectorAll(selector)].map((layer) =>
+        Number(layer.closest("[data-seat]")?.getAttribute("data-seat")),
+      );
+      expect(seats).toEqual(shooters.map((p) => p.seat));
+    }
+    expect(container.querySelector(".mafia-night-burn")).toBeNull();
+  });
+
   it.each(["night-mafia-result", "night-resolution"] as const)(
     "uses the shared decorative material only on the deceased identity surface in %s",
     (phase) => {

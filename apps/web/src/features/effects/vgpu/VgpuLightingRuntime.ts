@@ -10,14 +10,15 @@ export type VgpuLightingModule = Pick<
 
 export type VgpuLightingDescriptor =
   | Readonly<{
-      kind: "player";
+      kind: "player" | "mafia-flames";
       primary: readonly [number, number, number];
       secondary: readonly [number, number, number];
       fire?: boolean;
     }>
   | Readonly<{ kind: "table"; cycle: "day" | "night" }>;
 
-export const lightingPadding = { player: 96, table: 24 } as const;
+export const lightingPadding = { player: 96, table: 24, "mafia-flames": 0 } as const;
+const variants = { player: 0, day: 1, night: 2, "mafia-flames": 3 } as const;
 
 export interface VgpuLightingRegistration {
   readonly ready: Promise<void>;
@@ -69,7 +70,7 @@ const configFor = (entry: RuntimeEntry, time: number, pulse: PlayerPulseSettings
   return {
     resolution: entry.surface.size,
     time,
-    variant: descriptor.kind === "player" ? 0 : descriptor.cycle === "day" ? 1 : 2,
+    variant: variants[descriptor.kind === "table" ? descriptor.cycle : descriptor.kind],
     primary: [...colours.primary, 1],
     secondary: [...colours.secondary, 1],
     geometry: [padding, cornerRadius, dpr, 0],
@@ -166,6 +167,10 @@ class Runtime implements VgpuLightingRuntime {
     };
     this.#entries.add(entry);
     this.#resizeObserver.observe(canvas);
+    const capture = (event: Event) => {
+      if (!this.#renderOnce()) event.preventDefault();
+    };
+    if (descriptor.kind === "table") canvas.addEventListener("capture-card-material", capture);
     let compileTimeout: ReturnType<typeof setTimeout>;
     const compiled = shader.compile({ colors: [target.format] }).then(() => {
       if (!entry.active || this.#disposed) return;
@@ -194,6 +199,7 @@ class Runtime implements VgpuLightingRuntime {
         entry.active = false;
         this.#entries.delete(entry);
         this.#resizeObserver.unobserve(canvas);
+        canvas.removeEventListener("capture-card-material", capture);
         target.dispose();
         if (![...this.#entries].some((candidate) => candidate.ready)) this.#stopLoop();
       },

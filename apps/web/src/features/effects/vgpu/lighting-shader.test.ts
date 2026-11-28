@@ -31,7 +31,7 @@ describe("V-GPU lighting shader", () => {
     expect(vgpuLightingShader).not.toContain("fn flame_domain");
   });
 
-  it("compiles and submits both player and table variants with the mock adapter", async () => {
+  it("compiles and submits player, table and interior-only flame variants with the mock adapter", async () => {
     const gpu = await init();
     const output = target(gpu, {
       size: [64, 64],
@@ -44,7 +44,7 @@ describe("V-GPU lighting shader", () => {
     });
 
     await lighting.compile(output);
-    for (const variant of [0, 1, 2]) {
+    for (const variant of [0, 1, 2, 3]) {
       lighting.set({ cfg: { ...config, variant } });
       frame(gpu, (current) => current.pass({ target: output, clear: [0, 0, 0, 0] }, lighting));
     }

@@ -24,6 +24,7 @@ import { PlayerFeedback } from "./PlayerFeedback.js";
 import { DEFAULT_PLAYER_EXIT_SETTINGS } from "../effects/player-exit-preferences.js";
 import "./GameTable.css";
 import { PlayerCardCaption } from "./PlayerCardCaption.js";
+import { MafiaNightLight } from "../night/MafiaNightLight.js";
 import {
   RoleDrawGlow,
   RoleDrawPresentation,
@@ -62,6 +63,7 @@ export interface TableSeatView {
 interface GameTableProps {
   readonly seats: readonly TableSeatView[];
   readonly completed?: boolean;
+  readonly mafiaShooting?: boolean;
   readonly winner?: Winner;
   readonly animateActive?: boolean;
   readonly hostName?: string;
@@ -85,6 +87,7 @@ const FIRST_SEAT_ANGLE = 198;
 export const GameTable = ({
   seats,
   completed = false,
+  mafiaShooting = false,
   winner = null,
   animateActive = false,
   privacyHidden: requestedPrivacyHidden = false,
@@ -332,13 +335,17 @@ export const GameTable = ({
               {animateActive ? (
                 <ActivePlayerLighting active={Boolean(activeEmphasis) && !exit} />
               ) : null}
-              <VgpuPlayerLightingCanvas
-                kind={
-                  completed || exit || (animateActive && lightingKind === "speaker")
-                    ? null
-                    : lightingKind
-                }
-              />
+              {mafiaShooting && lightingKind === "mafia" && !completed && !exit ? (
+                <MafiaNightLight />
+              ) : (
+                <VgpuPlayerLightingCanvas
+                  kind={
+                    completed || exit || (animateActive && lightingKind === "speaker")
+                      ? null
+                      : lightingKind
+                  }
+                />
+              )}
               {cardPreferences.style !== "glass" ? (
                 <PrintedPlayerCard
                   style={cardPreferences.style}
