@@ -37,7 +37,7 @@ const en = {
   helpDescription: "Rules guide · Tutorial help buttons",
   helpSubtitle: "Rules and tutorial preferences",
   rulesGuide: "Rules guide",
-  musicDescription: "Connected account and player",
+  musicDescription: "Music source and YouTube account",
   bestMove: "Best Move",
   bestMoveDescription: "Let the first eligible night victim name their suspected Mafia players.",
   bestMoveScope:
@@ -97,7 +97,7 @@ const ru: Record<keyof typeof en, string> = {
   helpDescription: "Правила игры · Кнопки подсказок",
   helpSubtitle: "Правила и настройки подсказок",
   rulesGuide: "Правила игры",
-  musicDescription: "Подключённый аккаунт и плеер",
+  musicDescription: "Источник музыки и аккаунт YouTube",
   bestMove: "Лучший ход",
   bestMoveDescription:
     "Первый подходящий по правилам ночной пострадавший называет подозреваемых мафиози.",

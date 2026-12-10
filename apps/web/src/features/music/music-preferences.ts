@@ -1,5 +1,9 @@
+export const MUSIC_SOURCES = ["local", "ipad", "youtube"] as const;
+export type MusicSource = (typeof MUSIC_SOURCES)[number];
+
 export interface MusicPreferencesV1 {
   readonly version: 1;
+  readonly source?: MusicSource;
   readonly lastPlaylistId: string;
   readonly queueOrder: readonly string[];
   readonly initialStageEntryKeys: readonly string[];
@@ -39,9 +43,18 @@ const sanitizeMusicPreferences = (value: Record<string, unknown>): MusicPreferen
   const queueOrder = boundedStrings(value.queueOrder);
   const endgameEntryKeys = boundedStrings(value.endgameEntryKeys);
   const endgameEntries = new Set(endgameEntryKeys);
+  // Read the old second-player preference without rewriting stored queues on load.
+  const source =
+    MUSIC_SOURCES.find((candidate) => candidate === value.source) ??
+    (typeof value.useIPadFiles === "boolean"
+      ? value.useIPadFiles
+        ? "ipad"
+        : "youtube"
+      : undefined);
 
   return {
     version: 1,
+    ...(source && { source }),
     lastPlaylistId,
     queueOrder,
     initialStageEntryKeys: boundedStrings(value.initialStageEntryKeys).filter(
@@ -78,7 +91,7 @@ export const selectRememberedPlaylist = (
   current.lastPlaylistId === lastPlaylistId
     ? current
     : {
-        version: 1,
+        ...current,
         lastPlaylistId,
         queueOrder: [],
         initialStageEntryKeys: [],

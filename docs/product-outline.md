@@ -140,9 +140,12 @@ Open **Statistics → Import paper game** (also available from the host's game-h
 
 ### 7.1 Playback integration
 
-- Playback uses the official YouTube IFrame Player API in the browser.
+- Open **Manage → Preferences → Music player setup** and choose **Local music**, **iPad files**, or **YouTube Music**. Close the menu to use the selected player. Switching stops the previous source without starting the new one. Your choice is remembered for this club in this browser.
+- **Local music** and **iPad files** have separate playlists. In either, open **Playlist**, tap **Add music** below the tracks, and choose one or more playable audio files. On iPad, choose files from **On My iPad** or **iCloud Drive**. Adding files does not interrupt playback.
+- Playable copies stay in this browser for this host and club. They survive a reload, but clearing the site's data removes them. Files are never uploaded or included in game records. Neither file player requires a YouTube account.
+- The selected player shows elapsed and total time above its fade controls. Drag the slider to seek without starting a paused track. When a track cannot be sought, the slider stays visible but unavailable.
+- **YouTube Music** is available in setup even before connecting. Choose it and connect your Google account if prompted. Close setup, then open **Playlist** in the player to pick a YouTube Music playlist. Switching away preserves that playlist and its queue. Account management and player reload stay in setup.
 - The connected account picker lists owned playlists with the read-only YouTube Data API scope; it does not write to the account playlist.
-- The host may also enter an ordinary YouTube playlist ID without connecting a Google account.
 - The host’s explicit button press satisfies browser user-gesture requirements where supported.
 - The app treats player state events as authoritative; button presses alone never mark music as playing.
 - The host may authorize the YouTube Data API to list playlists owned by the selected Google account. YouTube Music playlists are available through the same account's YouTube library.
@@ -160,7 +163,7 @@ Open **Statistics → Import paper game** (also available from the host's game-h
 
 ### 7.3 Queue behavior
 
-The app loads the selected playlist into an application-owned in-session queue. Every supplied occurrence is preserved independently, including repeated occurrences of the same video. The expanded queue supports drag reordering and **Play next** / **Play now** controls. Queue order and track tags are best-effort browser-local preferences scoped to the club; they are not server-side game events.
+The app loads the selected YouTube playlist into an application-owned in-session queue. Every supplied occurrence is preserved independently, including repeated occurrences of the same video. The expanded queue supports drag reordering and **Play next** / **Play now** controls. Queue order and track tags are best-effort browser-local preferences scoped to the club; they are not server-side game events.
 
 The queue changes only IFrame playback order. Account authorization remains read-only, and no queue action adds, removes, or reorders items in the owner’s real YouTube playlist.
 

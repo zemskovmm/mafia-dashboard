@@ -1,6 +1,7 @@
 /* global URL, document, fetch */
 import { randomUUID } from "node:crypto";
 import { enterManageSection } from "./workspace-menu-paths.mjs";
+import { selectYouTubePlayer } from "./verify-file-players-ui.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -512,6 +513,7 @@ try {
   await firstPage.getByRole("button", { name: "Assign players" }).click();
   const startGame = firstPage.getByRole("button", { name: "Start game" });
   await startGame.waitFor();
+  await selectYouTubePlayer(firstPage);
   const musicPanelHandle = firstPage.getByRole("button", { name: "Music player panel handle" });
   await musicPanelHandle.click();
   const playlistPicker = firstPage.getByRole("combobox", {

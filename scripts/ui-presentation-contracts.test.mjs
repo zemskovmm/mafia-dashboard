@@ -1589,6 +1589,7 @@ test("mode selection retains each named journey and requires the gameplay parent
   for (const mode of [
     "SIDE_PANEL",
     "MUSIC",
+    "FILE_PLAYERS",
     "LAYOUT",
     "RULES_SKETCHBOOK",
     "FEDERATION",
@@ -1604,6 +1605,7 @@ test("mode selection retains each named journey and requires the gameplay parent
 test("contradictory and malformed mode switches cannot silently pass another journey", () => {
   for (const env of [
     { UI_HEADER_ONLY: "1", UI_MUSIC_ONLY: "1" },
+    { UI_MUSIC_ONLY: "1", UI_FILE_PLAYERS_ONLY: "1" },
     { UI_HEADER_ONLY: "1", UI_PRIVACY_ONLY: "1", UI_HARDENING_ONLY: "1" },
     { UI_FEDERATION_ONLY: "1", UI_RULES_SKETCHBOOK_ONLY: "1" },
     { UI_SIDE_PANEL_ONLY: "1", UI_LAYOUT_ONLY: "1" },

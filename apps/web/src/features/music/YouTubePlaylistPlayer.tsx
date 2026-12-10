@@ -1,12 +1,14 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { listMusicPlaylistItems } from "../../api/client.js";
 import type { MusicPlaylistItem } from "../../api/client.js";
 import { reportError } from "../console/error-console.js";
 import { useMessages } from "../../i18n/I18nProvider.js";
+import { musicSeekMessages } from "../../i18n/messages/music-seek.js";
 import { playersMusicMessages } from "../../i18n/messages/players-music.js";
 import { classifyPanelSwipe } from "../game/panel-swipe.js";
 import { CollapsiblePanel } from "../game/CollapsiblePanel.js";
+import { MusicSeekBar } from "./MusicSeekBar.js";
 import { MusicController } from "./music-controller.js";
 import type { MusicPlayerAdapter } from "./music-controller.js";
 import {
@@ -50,6 +52,96 @@ const FULL_VOLUME = 100;
 
 const queueOrdersEqual = (left: readonly string[], right: readonly string[]): boolean =>
   left.length === right.length && left.every((entryKey, index) => entryKey === right[index]);
+
+interface YouTubeSeekTarget {
+  readonly revision: number;
+  readonly player: YT.Player;
+  readonly generation: number;
+  readonly playlistId: string;
+  readonly videos: readonly string[];
+  readonly index: number;
+}
+
+const NO_SEEK_TIMING = { position: 0, duration: 0, disabled: true };
+
+const videoIdFromUrl = (url: string | undefined): string | null => {
+  if (!url) return null;
+  try {
+    return new URL(url).searchParams.get("v");
+  } catch {
+    return null;
+  }
+};
+
+const readSeekTiming = ({ player, videos, index }: YouTubeSeekTarget) => {
+  const providerVideos = player.getPlaylist?.();
+  // Native navigation may change the index before its callback, or keep the
+  // outgoing video URL briefly after the new index arrives. Require both.
+  if (
+    player.getPlaylistIndex?.() !== index ||
+    providerVideos === undefined ||
+    !queueOrdersEqual(videos, providerVideos) ||
+    videoIdFromUrl(player.getVideoUrl?.()) !== videos[index]
+  )
+    return NO_SEEK_TIMING;
+
+  const duration = player.getDuration?.() ?? 0;
+  const position = player.getCurrentTime?.() ?? NaN;
+  if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(position))
+    return NO_SEEK_TIMING;
+
+  const state = player.getPlayerState?.();
+  const playerState = window.YT?.PlayerState;
+  return {
+    position: Math.min(duration, Math.max(0, position)),
+    duration,
+    // YouTube seekTo starts playback from CUED and other non-paused states.
+    disabled:
+      playerState === undefined || (state !== playerState.PLAYING && state !== playerState.PAUSED),
+  };
+};
+
+function YouTubeSeekBar({
+  target,
+  isCurrent,
+}: {
+  readonly target: YouTubeSeekTarget | null;
+  readonly isCurrent: (target: YouTubeSeekTarget) => boolean;
+}) {
+  const { t } = useMessages(musicSeekMessages);
+  const [timing, setTiming] = useState(NO_SEEK_TIMING);
+
+  useEffect(() => {
+    if (target === null) return undefined;
+    const refresh = () => {
+      const next = isCurrent(target) ? readSeekTiming(target) : NO_SEEK_TIMING;
+      setTiming((current) =>
+        current.position === next.position &&
+        current.duration === next.duration &&
+        current.disabled === next.disabled
+          ? current
+          : next,
+      );
+    };
+    refresh();
+    const interval = window.setInterval(refresh, 250);
+    return () => window.clearInterval(interval);
+  }, [isCurrent, target]);
+
+  const seek = useCallback(
+    (seconds: number) => {
+      if (target === null || !isCurrent(target) || !Number.isFinite(seconds)) return;
+      const current = readSeekTiming(target);
+      if (current.disabled) return;
+      const position = Math.min(current.duration, Math.max(0, seconds));
+      target.player.seekTo?.(position, true);
+      setTiming({ ...current, position });
+    },
+    [isCurrent, target],
+  );
+
+  return <MusicSeekBar label={t("Track position")} {...timing} onSeek={seek} />;
+}
 
 let apiPromise: Promise<void> | null = null;
 const loadApi = (): Promise<void> => {
@@ -146,6 +238,14 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
     } | null>(null);
     const playerRef = useRef<YT.Player | null>(null);
     const playerGenerationRef = useRef(0);
+    const seekTargetRef = useRef<YouTubeSeekTarget | null>(null);
+    const seekRevisionRef = useRef(0);
+    const seekFailedRef = useRef(false);
+    const fallbackSeekRef = useRef<{
+      readonly playlistId: string;
+      readonly previousVideos: readonly string[] | undefined;
+    } | null>(null);
+    const [seekTarget, setSeekTarget] = useState<YouTubeSeekTarget | null>(null);
     const controllerRef = useRef<MusicController | null>(null);
     const iframeReadyRef = useRef(false);
     const readyRef = useRef(false);
@@ -190,15 +290,37 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
       queueState?.playlistId === normalizedPlaylistId && queueState.unavailable;
     const queueLoaded = queue !== null;
 
+    const isSeekTargetCurrent = useCallback(
+      (target: YouTubeSeekTarget) =>
+        seekTargetRef.current === target &&
+        playerRef.current === target.player &&
+        playerGenerationRef.current === target.generation &&
+        normalizedPlaylistIdRef.current === target.playlistId &&
+        iframeReadyRef.current &&
+        readyRef.current,
+      [],
+    );
+
+    function clearSeekTarget() {
+      seekTargetRef.current = null;
+      setSeekTarget(null);
+    }
+
     useEffect(() => {
       if (handledReloadRequest.current === reloadRequest) return;
       handledReloadRequest.current = reloadRequest;
       playerGenerationRef.current += 1;
+      clearSeekTarget();
+      seekFailedRef.current = false;
+      fallbackSeekRef.current = null;
       setInstanceKey((key) => key + 1);
     }, [reloadRequest]);
 
     useEffect(() => {
       queueRef.current = [];
+      clearSeekTarget();
+      seekFailedRef.current = false;
+      fallbackSeekRef.current = null;
       loadedQueueRef.current = null;
       awaitingProviderLoadRef.current = false;
       providerQueueRef.current = null;
@@ -329,6 +451,12 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
                 ) {
                   applyPlaylist(normalizedPlaylistIdRef.current, 0, 0);
                 } else {
+                  if (queueUnavailableRef.current) {
+                    fallbackSeekRef.current = {
+                      playlistId: normalizedPlaylistIdRef.current,
+                      previousVideos: undefined,
+                    };
+                  }
                   playbackStateRef.current = "paused";
                   readyRef.current = true;
                   setPlayerReady(true);
@@ -344,6 +472,7 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
                   return;
                 if (reconcileNativeTransition(target, data)) return;
                 if (data === window.YT?.PlayerState.CUED) {
+                  clearSeekTarget();
                   awaitingProviderLoadRef.current = false;
                   playbackStateRef.current = "paused";
                   readyRef.current = true;
@@ -403,6 +532,12 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
                   playbackStateRef.current = "paused";
                   onStateChangeRef.current("paused");
                 }
+                if (
+                  data === window.YT?.PlayerState.PLAYING ||
+                  data === window.YT?.PlayerState.PAUSED
+                ) {
+                  armSeekTarget(target, data, playerGeneration);
+                }
               },
               onError: () => {
                 if (
@@ -410,6 +545,8 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
                   normalizedPlaylistIdRef.current.length === 0
                 )
                   return;
+                seekFailedRef.current = true;
+                clearSeekTarget();
                 pendingOpeningFadeRef.current = false;
                 onStateChangeRef.current("error");
               },
@@ -430,6 +567,7 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
     useEffect(
       () => () => {
         playerGenerationRef.current += 1;
+        seekTargetRef.current = null;
         controllerRef.current?.cancelActiveFade({ pausePendingPlayback: false });
         playerRef.current?.destroy();
         playerRef.current = null;
@@ -446,6 +584,50 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
     function currentEntry() {
       const loaded = loadedQueueRef.current;
       return loaded?.items[loaded.index] ?? null;
+    }
+
+    function armSeekTarget(player: YT.Player, state: number, generation: number) {
+      if (
+        playerGenerationRef.current !== generation ||
+        playerRef.current !== player ||
+        seekFailedRef.current ||
+        !iframeReadyRef.current ||
+        !readyRef.current ||
+        typeof player.getDuration !== "function" ||
+        typeof player.getCurrentTime !== "function" ||
+        typeof player.getVideoUrl !== "function" ||
+        typeof player.seekTo !== "function" ||
+        player.getPlayerState?.() !== state
+      )
+        return;
+
+      const playlistId = normalizedPlaylistIdRef.current;
+      const loaded = loadedQueueRef.current;
+      const fallback = fallbackSeekRef.current;
+      const videos = loaded?.items.map((item) => item.videoId) ?? player.getPlaylist?.();
+      const index = loaded?.index ?? player.getPlaylistIndex?.();
+      if (videos === undefined || index === undefined || videos[index] === undefined) return;
+      // A provider-only fallback can seek once there is a live occurrence,
+      // but a list still identical to the one it replaced proves nothing.
+      if (
+        loaded === null &&
+        (fallback?.playlistId !== playlistId ||
+          queueOrdersEqual(fallback.previousVideos ?? [], videos))
+      )
+        return;
+
+      const current = seekTargetRef.current;
+      if (current?.index === index && queueOrdersEqual(current.videos, videos)) return;
+      const target = {
+        player,
+        generation,
+        playlistId,
+        videos: [...videos],
+        index,
+        revision: ++seekRevisionRef.current,
+      };
+      seekTargetRef.current = target;
+      setSeekTarget(target);
     }
 
     function reconcileNativeTransition(player: YT.Player, state: number): boolean {
@@ -493,6 +675,8 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
         return true;
       }
 
+      clearSeekTarget();
+      seekFailedRef.current = false;
       loadedQueueRef.current = { ...loaded, index };
       readyRef.current = false;
       setPlayerReady(false);
@@ -508,13 +692,20 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
       if (player === null || !readyRef.current) return null;
       return {
         item: currentEntry(),
-        seconds: player.getCurrentTime(),
+        seconds: player.getCurrentTime?.() ?? 0,
       };
     };
 
     function applyPlaylist(playlist: string, index: number, seconds: number) {
       const player = playerRef.current;
       if (player === null) return;
+      clearSeekTarget();
+      seekFailedRef.current = false;
+      const previousVideos = queueUnavailableRef.current ? player.getPlaylist?.() : undefined;
+      fallbackSeekRef.current =
+        previousVideos !== undefined
+          ? { playlistId: playlist, previousVideos: [...previousVideos] }
+          : null;
       loadedQueueRef.current = null;
       awaitingProviderLoadRef.current = false;
       readyRef.current = false;
@@ -539,6 +730,9 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
       const items = [...queueRef.current];
       const index = items.findIndex((entry) => queueEntryKey(entry) === queueEntryKey(item));
       if (index < 0) return;
+      clearSeekTarget();
+      seekFailedRef.current = false;
+      fallbackSeekRef.current = null;
       loadedQueueRef.current = { items, index };
       awaitingProviderLoadRef.current = true;
       readyRef.current = false;
@@ -751,7 +945,7 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
       },
     }));
 
-    return (
+    const frame = (
       <section
         className={`youtube-player-frame${expanded ? " is-expanded" : ""}`}
         aria-label={t("YouTube playlist player")}
@@ -998,6 +1192,17 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
           </section>
         </CollapsiblePanel>
       </section>
+    );
+
+    return (
+      <>
+        {frame}
+        <YouTubeSeekBar
+          key={`${normalizedPlaylistId}:${reloadRequest}:${seekTarget?.revision ?? 0}`}
+          target={seekTarget}
+          isCurrent={isSeekTargetCurrent}
+        />
+      </>
     );
   },
 );

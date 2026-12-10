@@ -160,7 +160,9 @@ describe("AccountPlaylistPicker", () => {
       name: "Connect YouTube Music account",
     });
     expect(connect).toHaveAttribute("href", "/api/music/oauth/start");
-    expect(screen.getByText(/least-privilege read-only access/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Google account.*can read your library but can’t change it/i),
+    ).toBeVisible();
   });
 
   it("shows unavailable account setup without a manual playlist-ID bypass", () => {

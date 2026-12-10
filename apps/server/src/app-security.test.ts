@@ -73,6 +73,7 @@ const expectSecurityHeaders = (
   expect(policy, label).toContain("style-src 'self' 'unsafe-inline' https://fonts.googleapis.com");
   expect(policy, label).toContain("font-src 'self' https://fonts.gstatic.com");
   expect(policy, label).toContain("img-src 'self' data: blob: https:");
+  expect(String(policy).split(";"), label).toContain("media-src 'self' blob:");
   expect(policy, label).toContain("connect-src 'self'");
   expect(policy, label).toContain("form-action 'self'");
   expect(headers["x-frame-options"], label).toBe("DENY");

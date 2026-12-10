@@ -22,6 +22,7 @@ export function resolveUiMode(env) {
       "SIDE_PANEL",
       "LAYOUT",
       "MUSIC",
+      "FILE_PLAYERS",
       "PLAYER_CARDS",
       "LEDGER",
     ].map((mode) => `UI_${mode}_ONLY`),
@@ -53,6 +54,7 @@ export function resolveUiMode(env) {
   if (env.UI_PLAYER_CARDS_ONLY === "1") return "player-cards";
   if (env.UI_LEDGER_ONLY === "1") return "ledger";
   if (env.UI_MUSIC_ONLY === "1") return "music";
+  if (env.UI_FILE_PLAYERS_ONLY === "1") return "file-players";
   return "default";
 }
 

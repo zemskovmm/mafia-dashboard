@@ -4,7 +4,15 @@ import AxeBuilder from "@axe-core/playwright";
 import assert from "node:assert/strict";
 import { enterManageSection, enterDeveloperSection } from "./workspace-menu-paths.mjs";
 import { assertExactOrigin } from "./session-verifier-contracts.mjs";
-import { writeFileSync } from "node:fs";
+import {
+  assertLiveMusicSource,
+  assertSetupMusicSources,
+  installNativeFadeProbe,
+  selectYouTubePlayer,
+  verifyFilePlayers,
+} from "./verify-file-players-ui.mjs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { tsImport } from "tsx/esm/api";
 import {
   assertCardSizes,
@@ -18,6 +26,7 @@ const { resolveBestMoveUiMode, runBestMoveScenarios } = await tsImport(
   import.meta.url,
 );
 const verificationMode = resolveBestMoveUiMode(process.env);
+const filePlayersOnly = verificationMode === "file-players";
 let terminalStage = "initialization";
 const stage = (name) => {
   terminalStage = name;
@@ -41,6 +50,16 @@ const stage = (name) => {
 
 const baseUrl = process.env.APP_URL ?? "http://127.0.0.1:8080";
 const expectedOrigin = new URL(baseUrl).origin;
+if (filePlayersOnly) {
+  const target = new URL(baseUrl);
+  assert.ok(
+    ["127.0.0.1", "[::1]"].includes(target.hostname) &&
+      ["http:", "https:"].includes(target.protocol) &&
+      !target.username &&
+      !target.password,
+    "File-player verification requires a loopback application URL",
+  );
+}
 let browserAppUrl = baseUrl;
 let storageMutationUrl;
 const fulfillMock = async (route, response) => {
@@ -329,7 +348,7 @@ const verifyFadeFooter = async (state, expectedInset) => {
   await settleSidePanel();
   const evidence = await page.locator(".live-side-panel").evaluate((panel) => {
     const dock = panel.querySelector(".youtube-dock");
-    const controls = dock.querySelector(".live-music-controls");
+    const controls = dock.querySelector(":scope > .live-music-controls");
     const bottomBorder = (element) => parseFloat(getComputedStyle(element).borderBottomWidth);
     const probe = document.createElement("div");
     probe.style.paddingBottom = "env(safe-area-inset-bottom)";
@@ -658,6 +677,8 @@ const testClub = {
   createdAt: "2026-08-21T00:00:00.000Z",
   updatedAt: "2026-08-21T00:00:00.000Z",
 };
+const testUserId = "00000000-0000-4000-8000-000000000001";
+let mockMusicConnection = filePlayersOnly ? "disconnected" : "connected";
 const browserName = process.env.UI_BROWSER ?? "chromium";
 const viewportWidth = Number(process.env.UI_VIEWPORT_WIDTH ?? "");
 const viewportHeight = Number(process.env.UI_VIEWPORT_HEIGHT ?? "");
@@ -671,11 +692,8 @@ const layoutOnly = process.env.UI_LAYOUT_ONLY === "1";
 const musicOnly = process.env.UI_MUSIC_ONLY === "1";
 const hardeningOnly = process.env.UI_HARDENING_ONLY === "1";
 const verifyVgpuSelection = process.env.UI_VERIFY_VGPU === "1";
-const browser =
-  browserName === "webkit"
-    ? await webkit.launch({ headless: true })
-    : await chromium.launch({ channel: "chrome", headless: true });
-const context = await browser.newContext({
+const contextOptions = {
+  ...(filePlayersOnly ? { serviceWorkers: "block" } : {}),
   // Default also ends in the integrated federation journey, which exercises native tap.
   hasTouch: true,
   isMobile: layoutOnly && browserName === "webkit",
@@ -688,8 +706,40 @@ const context = await browser.newContext({
       : browserName === "webkit"
         ? { width: 1376, height: 1032 }
         : { width: 1366, height: 1024 },
-});
-const page = await context.newPage();
+};
+let ownedProfile;
+if (filePlayersOnly && browserName === "webkit") {
+  // WebKit's private context cannot persist real selected Files in IndexedDB.
+  const directory = resolve(".AI");
+  mkdirSync(directory, { recursive: true });
+  ownedProfile = mkdtempSync(`${directory}/.webkit-file-players-`);
+}
+const browser = ownedProfile
+  ? null
+  : browserName === "webkit"
+    ? await webkit.launch({ headless: true })
+    : await chromium.launch({ channel: "chrome", headless: true });
+const removeOwnedProfile = () => {
+  if (ownedProfile) rmSync(ownedProfile, { recursive: true, force: true });
+};
+if (ownedProfile) process.once("exit", removeOwnedProfile);
+const context = ownedProfile
+  ? await webkit
+      .launchPersistentContext(ownedProfile, { ...contextOptions, headless: true, timeout: 10_000 })
+      .catch((error) => {
+        removeOwnedProfile();
+        throw error;
+      })
+  : await browser.newContext(contextOptions);
+const closeBrowser = async () => {
+  try {
+    if (browser) await browser.close();
+    else await context.close();
+  } finally {
+    removeOwnedProfile();
+  }
+};
+const page = context.pages()[0] ?? (await context.newPage());
 stage("start");
 // These journeys use synthetic account/playlist data, including after reload.
 // Genuine provider and physical-device qualification are separate acceptance lanes.
@@ -704,6 +754,9 @@ await page.addInitScript(() => {
       this.played = false;
       this.state = -1;
       this.videoIds = [];
+      this.position = 0;
+      this.startedAt = 0;
+      this.commands = [];
       this.iframe = document.createElement("iframe");
       this.iframe.id = elementId;
       this.iframe.className = mount.className;
@@ -714,28 +767,40 @@ await page.addInitScript(() => {
       setTimeout(() => options.events?.onReady?.({ target: this }), 0);
     }
     playVideo() {
+      this.commands.push("play");
+      this.position = this.getCurrentTime();
+      this.startedAt = performance.now();
       this.played = true;
       this.state = 1;
       this.options.events?.onStateChange?.({ target: this, data: 1 });
     }
     pauseVideo() {
+      this.commands.push("pause");
+      this.position = this.getCurrentTime();
       this.state = 2;
       this.options.events?.onStateChange?.({ target: this, data: 2 });
     }
     cuePlaylist(videoIds, index = 0) {
+      this.commands.push("cue");
       this.videoIds = [...videoIds];
       this.playlistIndex = index;
+      this.position = 0;
       this.state = 5;
       this.options.events?.onStateChange?.({ target: this, data: 5 });
     }
     loadPlaylist(videoIds, index = 0) {
+      this.commands.push("load");
       this.videoIds = [...videoIds];
       this.playlistIndex = index;
+      this.position = 0;
+      this.startedAt = performance.now();
       this.state = 1;
       this.options.events?.onStateChange?.({ target: this, data: 1 });
     }
     playVideoAt(index) {
       this.playlistIndex = index;
+      this.position = 0;
+      this.startedAt = performance.now();
       this.playVideo();
     }
     setVolume(volume) {
@@ -755,12 +820,30 @@ await page.addInitScript(() => {
       return this.videoIds;
     }
     getCurrentTime() {
-      return 0;
+      return Math.min(
+        this.getDuration(),
+        this.position + (this.state === 1 ? (performance.now() - this.startedAt) / 1_000 : 0),
+      );
+    }
+    getDuration() {
+      return this.videoIds[this.playlistIndex] === undefined ? 0 : 60;
+    }
+    getVideoUrl() {
+      const videoId = this.videoIds[this.playlistIndex];
+      return videoId === undefined ? "" : `https://www.youtube.com/watch?v=${videoId}`;
+    }
+    seekTo(seconds, allowSeekAhead) {
+      this.commands.push(["seek", seconds, allowSeekAhead]);
+      this.position = Math.max(0, Math.min(this.getDuration(), seconds));
+      this.startedAt = performance.now();
+      // Like the SDK, cue is not pause: seeking from CUED starts playback.
+      if (this.state !== 1 && this.state !== 2) this.playVideo();
     }
     getPlayerState() {
       return this.state;
     }
     destroy() {
+      this.commands.push("destroy");
       this.iframe.remove();
     }
   }
@@ -772,6 +855,26 @@ await page.addInitScript(() => {
 const pageErrors = [];
 const routeErrors = [];
 const providerRequests = [];
+const unexpectedExternalRequests = [];
+if (filePlayersOnly) {
+  await context.route(
+    (url) => ["http:", "https:"].includes(url.protocol) && url.origin !== expectedOrigin,
+    async (route) => {
+      const url = new URL(route.request().url());
+      // The focused loopback-only run uses fallback system fonts.
+      if (
+        url.hostname === "fonts.googleapis.com" &&
+        route.request().resourceType() === "stylesheet"
+      ) {
+        await route.fulfill({ contentType: "text/css", body: "" });
+        return;
+      }
+      unexpectedExternalRequests.push(`${url.origin}${url.pathname}`);
+      await route.abort();
+    },
+  );
+  await page.addInitScript(installNativeFadeProbe);
+}
 await page.route(
   (url) =>
     ["youtube.com", "youtube-nocookie.com", "ytimg.com", "googlevideo.com"].some(
@@ -809,6 +912,9 @@ const assertNoPageErrors = () => {
   if (providerRequests.length > 0) {
     throw new Error(`Real provider requested by mocked journey: ${providerRequests.join(" | ")}`);
   }
+  if (unexpectedExternalRequests.length > 0) {
+    throw new Error(`Unexpected external requests: ${unexpectedExternalRequests.join(" | ")}`);
+  }
 };
 
 const measureMusic = () =>
@@ -821,10 +927,11 @@ const measureMusic = () =>
     const queue = dock.querySelector(".youtube-session-queue");
     return {
       dock: box(dock),
+      seek: box(dock.querySelector(":scope > .music-seek-bar")),
       controls: [
         dock.querySelector(".music-panel-handle"),
-        dock.querySelector(".live-music-controls"),
-        ...dock.querySelectorAll(".live-music-controls button"),
+        dock.querySelector(":scope > .live-music-controls"),
+        ...dock.querySelectorAll(":scope > .live-music-controls button"),
       ].map(box),
       video: box(dock.querySelector(".youtube-player-video")),
       queue: queue ? box(queue.closest(".youtube-queue-reveal")) : null,
@@ -863,9 +970,10 @@ const readRailMaterial = () =>
   });
 
 const verifyMusicExpansion = async (label, expectedRows = 5) => {
-  const handle = page.getByRole("button", { name: "Music player panel handle" });
+  const handle = page.getByRole("button", { name: "Music player panel handle", exact: true });
   await page.locator(".youtube-queue-reveal").waitFor({ state: "hidden" });
   await settleSidePanel();
+  await assertLiveMusicSource(page, "youtube");
   const compact = await measureMusic();
   const player = await page.locator(".youtube-player-video").elementHandle();
   await handle.dispatchEvent("touchstart", {
@@ -882,6 +990,7 @@ const verifyMusicExpansion = async (label, expectedRows = 5) => {
   const picker = page.getByRole("combobox", { name: "YouTube Music playlist" });
   await picker.waitFor();
   await settleSidePanel();
+  await assertLiveMusicSource(page, "youtube");
   const headingGeometry = await page
     .locator(".youtube-session-queue-heading")
     .evaluate((header) => {
@@ -926,7 +1035,11 @@ const verifyMusicExpansion = async (label, expectedRows = 5) => {
     expanded.queue.height > expanded.queueContentHeight + 1 ||
     !near(expanded.controls[0].bottom, expanded.video.y) ||
     !near(expanded.video.bottom, expanded.queue.y) ||
-    !near(expanded.queue.bottom, expanded.controls[1].y)
+    !near(expanded.queue.bottom, expanded.seek.y) ||
+    !near(expanded.seek.bottom, expanded.controls[1].y) ||
+    !near(compact.seek.bottom, compact.controls[1].y) ||
+    compact.seek.height <= 0 ||
+    expanded.seek.height <= 0
   ) {
     throw new Error(
       `Expanded music is not content-sized and bounded (${label}): ${JSON.stringify({ compact, expanded })}`,
@@ -1131,7 +1244,7 @@ const assertNativeControl = async (locator, label) => {
   );
 };
 
-await page.addInitScript(() => {
+const installTimerAudioStub = () => {
   window.__mafiaAudioStarts = [];
   class VerifierAudioContext {
     currentTime = 5;
@@ -1162,6 +1275,10 @@ await page.addInitScript(() => {
     configurable: true,
     value: VerifierAudioContext,
   });
+};
+if (!filePlayersOnly) await page.addInitScript(installTimerAudioStub);
+
+await page.addInitScript(() => {
   window.__mafiaVerifierCheckpointEnvelope = async (envelope, game) => {
     const root = envelope.current.state.events.find((entry) => entry.parentEventId === null);
     if (root === undefined) throw new Error("Expected a persisted replay root");
@@ -1230,7 +1347,7 @@ await page.route("**/api/auth/session", async (route) => {
     body: JSON.stringify({
       configured: true,
       user: {
-        id: "00000000-0000-4000-8000-000000000001",
+        id: testUserId,
         email: "ui@example.com",
         name: "UI Verification",
         picture: null,
@@ -1268,9 +1385,14 @@ await page.route("**/api/clubs/*", async (route) => {
   });
 });
 await page.route("**/api/music/oauth/status", async (route) => {
+  const connected = mockMusicConnection === "connected";
   await fulfillMock(route, {
     contentType: "application/json",
-    body: JSON.stringify({ configured: true, connected: true, accountLabel: "ui@example.com" }),
+    body: JSON.stringify({
+      configured: mockMusicConnection !== "unavailable",
+      connected,
+      accountLabel: connected ? "ui@example.com" : null,
+    }),
   });
 });
 await page.route("**/api/music/playlists", async (route) => {
@@ -1529,7 +1651,7 @@ const verifyFederationJourney = async () => {
       `.AI/federation-ui/${browserName}-${size.width}x${size.height}`,
   });
 };
-const restoreCurrentSetup = async () => {
+const restoreCurrentSetup = async ({ unlock = true } = {}) => {
   // A selector-free current unfinished setup with the same fresh policy.
   const state = currentSetupState();
   const gameId = crypto.randomUUID();
@@ -1559,10 +1681,30 @@ const restoreCurrentSetup = async () => {
   );
   await page.goto(browserAppUrl, { waitUntil: "networkidle" });
   await page.getByRole("heading", { name: "Select players", exact: true }).waitFor();
-  await unlockDeveloperMenu(page);
+  if (unlock) await unlockDeveloperMenu(page);
 };
 
 try {
+  if (filePlayersOnly) {
+    page.setDefaultTimeout(5_000);
+    page.setDefaultNavigationTimeout(15_000);
+    await restoreCurrentSetup({ unlock: false });
+    await verifyFilePlayers({
+      page,
+      stage,
+      clubId: testClub.id,
+      userId: testUserId,
+      setMockMusicConnection: (connection) => {
+        mockMusicConnection = connection;
+      },
+      assertAccessibleControls,
+      settleSidePanel,
+    });
+    assertNoPageErrors();
+    stage("complete");
+    await closeBrowser();
+    process.exit(0);
+  }
   if (verificationMode === "ledger") {
     stage("ledger");
     const { runLedgerScenarios } = await tsImport("./verify-ledger-ui.mjs", import.meta.url);
@@ -1691,6 +1833,7 @@ try {
   await setupHeading.waitFor();
   await restoreCurrentSetup();
   if (process.env.UI_SIDE_PANEL_ONLY === "1") {
+    await selectYouTubePlayer(page);
     await verifyUtilityToggle();
     await page.getByRole("button", { name: "Select available players" }).click();
     const available = page.getByRole("button", { name: /^Mark UI Player \d+ available$/ });
@@ -1788,11 +1931,13 @@ try {
     await page.locator("#manage-menu-drawer select").selectOption("ru");
     await page.locator('html[lang="ru"]').waitFor();
     await page.locator(".manage-toolbar-button").click();
-    await page.getByRole("button", { name: "Быстрое затухание музыки" }).waitFor();
+    await page.getByRole("button", { name: "Быстрое затухание музыки", exact: true }).waitFor();
     await verifyFadeFooter("russian-nominees");
+    await selectYouTubePlayer(page, "ru");
     await page.locator(".music-panel-handle").click();
     await page.locator(".youtube-session-queue").waitFor();
     await verifyFadeFooter("russian-nominees-expanded");
+    await assertLiveMusicSource(page, "youtube", "ru");
     await page.locator(".music-panel-handle").click();
     await verifyFadeSafeAreas("russian-nominees");
     assertNoPageErrors();
@@ -2074,14 +2219,16 @@ try {
     await page.getByRole("button", { name: "Open Manage menu" }).click();
     await enterManageSection(page, "music");
     const musicSetup = page.getByRole("region", { name: "Music player setup" });
-    await musicSetup.waitFor();
+    await musicSetup.getByRole("button", { name: "YouTube Music", exact: true }).click();
+    await assertSetupMusicSources(page, "youtube");
     await musicSetup.getByRole("button", { name: "Reload music player" }).waitFor();
     if (
       (await musicSetup.getByLabel("Low").count()) !== 0 ||
       (await musicSetup.getByLabel("High").count()) !== 0 ||
-      (await musicSetup.getByRole("combobox").count()) !== 0
+      (await musicSetup.getByRole("combobox").count()) !== 0 ||
+      (await musicSetup.getByRole("checkbox").count()) !== 0
     ) {
-      throw new Error("Music setup must expose neither playlist selection nor app volume presets");
+      throw new Error("Music setup must not expose playlist selection or app volume presets");
     }
     await page.screenshot({ path: screenshotPath, fullPage: true });
     await page.getByRole("button", { name: "Close Manage menu" }).click();
@@ -4196,8 +4343,10 @@ try {
   await page.getByRole("button", { name: "Open Manage menu" }).click();
   await enterManageSection(page, "music");
   const musicSetup = page.getByRole("region", { name: "Music player setup" });
-  if ((await musicSetup.getByRole("combobox").count()) !== 0)
-    throw new Error("Playlist selection must not remain in Music player setup");
+  await musicSetup.getByRole("button", { name: "YouTube Music", exact: true }).click();
+  await assertSetupMusicSources(page, "youtube");
+  await expect(musicSetup.getByRole("combobox")).toHaveCount(0);
+  await expect(musicSetup.getByRole("checkbox")).toHaveCount(0);
   await musicSetup.getByRole("button", { name: "Disconnect account" }).waitFor();
   await musicSetup.getByRole("button", { name: "Reload music player" }).waitFor();
   await page.getByRole("button", { name: "Close Manage menu" }).click();
@@ -4682,9 +4831,10 @@ try {
   ) {
     throw new Error(`Timer warning chimes were not scheduled at 10 seconds: ${audioStarts}`);
   }
-  await page.getByRole("button", { name: "Music fade in" }).waitFor();
-  await page.getByRole("button", { name: "Quick music fade out" }).waitFor();
-  await page.getByRole("button", { name: "Slow music fade out" }).waitFor();
+  const musicDock = page.getByRole("region", { name: "Table music dock", exact: true });
+  await musicDock.getByRole("button", { name: "Music fade in", exact: true }).waitFor();
+  await musicDock.getByRole("button", { name: "Quick music fade out", exact: true }).waitFor();
+  await musicDock.getByRole("button", { name: "Slow music fade out", exact: true }).waitFor();
   if (
     (await page.getByLabel("Choose next YouTube track").count()) !== 0 ||
     (await page.getByRole("button", { name: "Set next track" }).count()) !== 0
@@ -5013,5 +5163,5 @@ try {
   }
   throw error;
 } finally {
-  await browser.close();
+  await closeBrowser();
 }

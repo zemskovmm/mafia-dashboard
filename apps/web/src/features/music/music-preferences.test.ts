@@ -31,6 +31,26 @@ describe("music preferences", () => {
     });
   });
 
+  it.each([
+    [{ useIPadFiles: true }, "ipad"],
+    [{ useIPadFiles: false }, "youtube"],
+    [{ source: "local", useIPadFiles: false }, "local"],
+    [{ source: "unknown" }, undefined],
+  ] as const)(
+    "reads source preference %j without changing the saved playlist",
+    (settings, source) => {
+      const key = musicPreferencesStorageKey("source-club");
+      const playlist = { lastPlaylistId: "PL-A", queueOrder: ["b:1", "a:0"] };
+      const raw = JSON.stringify({ version: 1, ...playlist, ...settings });
+      window.localStorage.setItem(key, raw);
+
+      const restored = readMusicPreferences(window.localStorage, "source-club");
+      expect(restored.source).toBe(source);
+      expect(restored).toMatchObject(playlist);
+      expect(window.localStorage.getItem(key)).toBe(raw);
+    },
+  );
+
   it("ignores obsolete playlist and queue aliases when current fields are absent", () => {
     const storageKey = musicPreferencesStorageKey("obsolete-fields-club");
     const raw = JSON.stringify({

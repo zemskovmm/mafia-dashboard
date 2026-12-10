@@ -72,7 +72,10 @@ import {
   DEVELOPER_UNLOCKED_STORAGE_KEY,
   PREVIEW_UNDEALT_ROLES_STORAGE_KEY,
 } from "./features/developer/developer-preferences.js";
-import { musicPreferencesStorageKey } from "./features/music/music-preferences.js";
+import {
+  musicPreferencesStorageKey,
+  readMusicPreferences,
+} from "./features/music/music-preferences.js";
 import * as gameScreenModule from "./features/game/GameScreen.js";
 import * as setupWizardModule from "./features/setup/SetupWizard.js";
 import type { SetupStartBlocker, SetupWizardSessionState } from "./features/setup/SetupWizard.js";
@@ -3075,6 +3078,10 @@ describe("club welcome", () => {
     const user = userEvent.setup();
     const russianClub = { ...testClub, language: "ru" as const };
     const englishClub = { ...russianClub, language: "en" as const };
+    window.localStorage.setItem(
+      musicPreferencesStorageKey(russianClub.id),
+      JSON.stringify({ version: 1, lastPlaylistId: "remembered-youtube-playlist" }),
+    );
     api.getAuthSession.mockResolvedValue({
       configured: true,
       user: {
@@ -3095,7 +3102,13 @@ describe("club welcome", () => {
     await user.click(await screen.findByRole("button", { name: /Mafia Malaga.*Málaga/i }));
     const player = await screen.findByTestId("youtube-player");
     await user.click(await screen.findByRole("button", { name: "Открыть меню управления" }));
-    navigateMenu("Настройки клуба", "Данные клуба");
+    navigateMenu("Предпочтения", "Настройка музыкального плеера");
+    expect(
+      within(screen.getByRole("group", { name: "Источник музыки" })).getByRole("button", {
+        name: "Музыка с устройства",
+      }),
+    ).toHaveAttribute("aria-pressed", "false");
+    navigateMenu("Назад", "Назад", "Настройки клуба", "Данные клуба");
     const language = screen.getByRole("combobox", { name: "Язык" });
     expect(language).toHaveValue("ru");
 
@@ -3112,6 +3125,13 @@ describe("club welcome", () => {
     );
     expect(await screen.findByRole("combobox", { name: "Language" })).toHaveValue("en");
     expect(screen.getByTestId("youtube-player")).toBe(player);
+    navigateMenu("Back", "Preferences", "Music player setup");
+    expect(
+      within(screen.getByRole("group", { name: "Music source" })).getByRole("button", {
+        name: "Local music",
+      }),
+    ).toHaveAttribute("aria-pressed", "false");
+    await user.click(screen.getByRole("button", { name: "Close menu" }));
 
     await user.click(
       screen.getByRole("button", { name: "Choose another club · current club Mafia Malaga" }),
@@ -3305,7 +3325,8 @@ describe("club Best Move setting in the actual application", () => {
     await waitFor(() => expect(api.updateClub).toHaveBeenCalledOnce());
     expect(screen.getByRole("switch", { name: "Enable Best move" })).toBeDisabled();
     await act(async () => pending.reject(new Error("Club storage unavailable")));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Best Move could not be saved");
+    const settings = within(screen.getByRole("dialog", { name: "Manage" }));
+    expect(await settings.findByRole("alert")).toHaveTextContent("Best Move could not be saved");
     expect(screen.getByRole("switch", { name: "Enable Best move" })).not.toBeChecked();
     expect(screen.getByRole("switch", { name: "Enable Best move" })).toBeEnabled();
     await user.click(screen.getByRole("button", { name: "Retry save" }));
@@ -5125,6 +5146,73 @@ describe("developer menu", () => {
     await user.click(screen.getByRole("button", { name: "Music player panel handle" }));
     expect(screen.queryByRole("combobox", { name: "YouTube Music playlist" })).toBeNull();
     expect(musicPlayerHarness).toMatchObject({ mounts: 1, unmounts: 0 });
+  });
+
+  it("switches the single live player only from Music player setup, even when YouTube is disconnected", async () => {
+    const user = userEvent.setup();
+    render(
+      <ClubWorkspace
+        club={testClub}
+        userId="local-music-host"
+        fancyStuff={DEFAULT_FANCY_STUFF_SETTINGS}
+        onFancyStuffChange={() => undefined}
+        onExit={() => undefined}
+        onEditClub={() => undefined}
+        onDeleteClub={() => Promise.resolve()}
+      />,
+    );
+    const dock = within(screen.getByRole("region", { name: "Table music dock" }));
+    const openSetup = async () => {
+      await user.click(screen.getByRole("button", { name: "Open Manage menu" }));
+      navigateMenu("Preferences", "Music player setup");
+    };
+    const closeSetup = () => user.click(screen.getByRole("button", { name: "Close menu" }));
+    const source = () =>
+      within(screen.getByRole("region", { name: "Music player setup" })).getByRole("group", {
+        name: "Music source",
+      });
+    const choice = (name: string) => within(source()).getByRole("button", { name });
+    expect(dock.getByRole("region", { name: "Local music" })).toBeVisible();
+    expect(dock.queryByRole("group", { name: "Music source" })).toBeNull();
+    await openSetup();
+    expect(
+      within(source())
+        .getAllByRole("button")
+        .map((item) => item.textContent),
+    ).toEqual(["Local music", "iPad files", "YouTube Music"]);
+    expect(choice("Local music")).toHaveAttribute("aria-pressed", "true");
+    await user.click(choice("iPad files"));
+    expect(choice("iPad files")).toHaveAttribute("aria-pressed", "true");
+    await closeSetup();
+    expect(dock.getByRole("region", { name: "iPad files" })).toBeVisible();
+    expect(dock.queryByRole("region", { name: "Local music" })).toBeNull();
+    expect(screen.queryByTestId("youtube-player")).toBeNull();
+    expect(readMusicPreferences(window.localStorage, testClub.id)).toMatchObject({
+      source: "ipad",
+    });
+    await openSetup();
+    await user.click(choice("YouTube Music"));
+    await closeSetup();
+    const player = await dock.findByTestId("youtube-player");
+    expect(dock.queryByRole("region", { name: "iPad files" })).toBeNull();
+    await user.click(dock.getByRole("button", { name: "Music player panel handle" }));
+    expect(dock.queryByRole("group", { name: "Music source" })).toBeNull();
+    await openSetup();
+    await user.click(choice("YouTube Music"));
+    expect(screen.getByTestId("youtube-player")).toBe(player);
+    await user.click(await screen.findByRole("button", { name: "Disconnect account" }));
+    expect(screen.queryByTestId("youtube-player")).toBeNull();
+    expect(choice("YouTube Music")).toHaveAttribute("aria-pressed", "true");
+    await closeSetup();
+    expect(dock.getByRole("link", { name: "Connect YouTube Music account" })).toHaveAttribute(
+      "href",
+      "/api/music/oauth/start",
+    );
+    await openSetup();
+    await user.click(choice("Local music"));
+    await closeSetup();
+    expect(dock.queryByRole("link", { name: "Connect YouTube Music account" })).toBeNull();
+    expect(dock.getByRole("slider", { name: "Local music position" })).toBeVisible();
   });
 
   it("exposes only the approved bounded glass controls, not retired arbitrary glass settings", async () => {

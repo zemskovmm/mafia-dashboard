@@ -41,6 +41,9 @@ declare global {
       getPlaylistIndex(): number;
       getPlaylist(): readonly string[] | undefined;
       getCurrentTime(): number;
+      getDuration(): number;
+      getVideoUrl(): string;
+      seekTo(seconds: number, allowSeekAhead: boolean): void;
       getPlayerState(): number;
       playVideoAt(index: number): void;
       destroy(): void;

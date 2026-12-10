@@ -152,12 +152,20 @@ import { LiveSidePanel } from "./features/game/LiveSidePanel.js";
 import { getActiveBranch, getUndoableEvents, replayToEvent } from "./features/game/game-history.js";
 import { RulesBookHost } from "./features/rules/RulesBookHost.js";
 import { AccountPlaylistPicker } from "./features/music/AccountPlaylistPicker.js";
+import { LocalMusicPlayer } from "./features/music/LocalMusicPlayer.js";
+import {
+  clearLocalMusic,
+  clearLocalMusicForClub,
+  localMusicLibraryKey,
+} from "./features/music/local-music-library.js";
 import { MusicDock } from "./features/music/MusicDock.js";
+import { MusicSourcePicker } from "./features/music/MusicSourcePicker.js";
 import {
   readMusicPreferences,
   selectRememberedPlaylist,
   writeMusicPreferences,
   type MusicPreferencesV1,
+  type MusicSource,
 } from "./features/music/music-preferences.js";
 import {
   YouTubePlaylistPlayer,
@@ -456,6 +464,7 @@ export const ClubWorkspace = (props: ComponentProps<typeof ClubWorkspaceContent>
 
 const ClubWorkspaceContent = ({
   club,
+  userId,
   storageGuard,
   onExit,
   onEditClub,
@@ -470,6 +479,7 @@ const ClubWorkspaceContent = ({
   onFancyRequirementsChange,
 }: {
   readonly club: Club;
+  readonly userId?: string;
   readonly storageGuard?: BrowserGameStorageGuard;
   readonly onExit: () => void;
   readonly onEditClub: () => void;
@@ -1679,6 +1689,7 @@ const ClubWorkspaceContent = ({
           storageGuard,
         );
       }
+      await clearLocalMusic();
       setMusicPreferences(readMusicPreferences(window.localStorage, club.id));
       reloadBackground();
 
@@ -1936,6 +1947,19 @@ const ClubWorkspaceContent = ({
     !musicAccountStatusError &&
     musicAccountStatus?.configured === true &&
     musicAccountStatus.connected === true;
+  const musicSource = userId
+    ? (musicPreferences.source ?? (initialPlaylistId ? "youtube" : "local"))
+    : "youtube";
+  const showYouTube = musicSource === "youtube" && musicAccountConnected;
+  const changeMusicSource = (source: MusicSource) => {
+    if (source === musicSource) return;
+    setMusicState("idle");
+    setMusicPreferences((current) => {
+      const next = { ...current, source };
+      writeMusicPreferences(window.localStorage, club.id, next);
+      return next;
+    });
+  };
   const openMusicSetup = () => {
     setMusicSetupOpen(true);
     if (musicAccountStatus !== null || musicAccountStatusError) {
@@ -1961,7 +1985,8 @@ const ClubWorkspaceContent = ({
       className="manage-music-setup"
       aria-label={t("musicPlayerSetup")}
     >
-      {musicAccountConnected ? (
+      {userId && <MusicSourcePicker source={musicSource} onChange={changeMusicSource} />}
+      {showYouTube ? (
         <>
           <div className={`music-status ${musicState === "playing" ? "is-playing" : ""}`}>
             <span className="status-dot" />
@@ -2896,8 +2921,10 @@ const ClubWorkspaceContent = ({
             : undefined
         }
       >
-        {musicAccountConnected ? (
+        {isManager && (userId || musicAccountConnected) ? (
           <MusicDock
+            source={userId ? musicSource : undefined}
+            showYouTube={showYouTube}
             expanded={musicPlayerExpanded}
             onExpandedChange={setMusicPlayerExpanded}
             hidden={view !== "game"}
@@ -2913,34 +2940,46 @@ const ClubWorkspaceContent = ({
               void musicRef.current?.slowFadeOut();
             }}
           >
-            <YouTubePlaylistPlayer
-              ref={musicRef}
-              playlistId={playlistId}
-              playlistPicker={<AccountPlaylistPicker {...musicPickerProps} view="playlist" />}
-              onStateChange={handleMusicState}
-              expanded={musicPlayerExpanded}
-              reloadRequest={musicReloadRequest}
-              rememberedQueueOrder={
-                musicPreferences.lastPlaylistId === playlistId ? musicPreferences.queueOrder : []
-              }
-              onQueueOrderChange={changeQueueOrder}
-              initialStageEntryKeys={
-                musicPreferences.lastPlaylistId === playlistId
-                  ? musicPreferences.initialStageEntryKeys
-                  : []
-              }
-              onInitialStageEntryKeysChange={(changedPlaylistId, entryKeys) =>
-                changeQueueTags("initialStageEntryKeys", changedPlaylistId, entryKeys)
-              }
-              endgameEntryKeys={
-                musicPreferences.lastPlaylistId === playlistId
-                  ? musicPreferences.endgameEntryKeys
-                  : []
-              }
-              onEndgameEntryKeysChange={(changedPlaylistId, entryKeys) =>
-                changeQueueTags("endgameEntryKeys", changedPlaylistId, entryKeys)
-              }
-            />
+            {showYouTube ? (
+              <YouTubePlaylistPlayer
+                ref={musicRef}
+                playlistId={playlistId}
+                playlistPicker={<AccountPlaylistPicker {...musicPickerProps} view="playlist" />}
+                onStateChange={handleMusicState}
+                expanded={musicPlayerExpanded}
+                reloadRequest={musicReloadRequest}
+                rememberedQueueOrder={
+                  musicPreferences.lastPlaylistId === playlistId ? musicPreferences.queueOrder : []
+                }
+                onQueueOrderChange={changeQueueOrder}
+                initialStageEntryKeys={
+                  musicPreferences.lastPlaylistId === playlistId
+                    ? musicPreferences.initialStageEntryKeys
+                    : []
+                }
+                onInitialStageEntryKeysChange={(changedPlaylistId, entryKeys) =>
+                  changeQueueTags("initialStageEntryKeys", changedPlaylistId, entryKeys)
+                }
+                endgameEntryKeys={
+                  musicPreferences.lastPlaylistId === playlistId
+                    ? musicPreferences.endgameEntryKeys
+                    : []
+                }
+                onEndgameEntryKeysChange={(changedPlaylistId, entryKeys) =>
+                  changeQueueTags("endgameEntryKeys", changedPlaylistId, entryKeys)
+                }
+              />
+            ) : musicSource === "youtube" ? (
+              <div className="music-source-status">
+                <AccountPlaylistPicker {...musicPickerProps} view="account" />
+              </div>
+            ) : userId && !clearingAllData ? (
+              <LocalMusicPlayer
+                key={musicSource}
+                deck={musicSource}
+                libraryKey={localMusicLibraryKey(club.id, userId, musicSource)}
+              />
+            ) : null}
           </MusicDock>
         ) : null}
       </LiveSidePanel>
@@ -3328,13 +3367,20 @@ const AppContent = () => {
         clearBrowserGameStorageForClubLocked(cleanup, storageGuard);
       }
       window.localStorage.removeItem(availablePlayerStorageKey(club.id));
+      let audioCleanupFailed = false;
+      try {
+        await clearLocalMusicForClub(club.id);
+      } catch (cause) {
+        audioCleanupFailed = true;
+        reportError(cause, { source: "persistence", context: "local-music.clear-club" });
+      }
       cancelEntry();
       setClubs((current) => current.filter(({ id }) => id !== club.id));
       setSelectedClub(null);
       setBlockedClub(null);
       setBrowserGameState(readBrowserGameStorageState(window.localStorage));
       setEditingClub(null);
-      setError(null);
+      setError(audioCleanupFailed ? "clubDeletedAudioCleanupFailed" : null);
       setShowDeletionNotice(result.physicalCleanup === "not_guaranteed");
     } catch (error) {
       reportError(error, { source: "api", context: "clubs.delete" });
@@ -3542,6 +3588,7 @@ const AppContent = () => {
           <LockedClubWorkspace
             key={selectedClub.id}
             club={selectedClub}
+            userId={user?.id}
             onExit={() => {
               cancelEntry();
               setSelectedClub(null);

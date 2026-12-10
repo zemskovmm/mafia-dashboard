@@ -88,12 +88,170 @@ const installQueuePlayer = () => {
   };
 };
 
+const installSeekPlayer = () => {
+  const fake = installQueuePlayer();
+  const timing = {
+    getDuration: vi.fn(() => 185),
+    getVideoUrl: vi.fn(() => "https://www.youtube.com/watch?v=a"),
+    seekTo: vi.fn<YT.Player["seekTo"]>((seconds) => {
+      fake.player.getCurrentTime.mockReturnValue(seconds);
+    }),
+  };
+  Object.assign(fake.player, timing);
+  return { ...fake, ...timing };
+};
+
 afterEach(() => {
   Object.defineProperty(window, "YT", { configurable: true, value: undefined, writable: true });
   vi.clearAllMocks();
 });
 
 describe("YouTubePlaylistPlayer", () => {
+  it("keeps the seek control outside the frame and seeks while genuinely paused without starting playback", async () => {
+    api.listMusicPlaylistItems.mockResolvedValue([
+      { videoId: "a", title: "A", position: 0, thumbnailUrl: null },
+    ]);
+    const fake = installSeekPlayer();
+    const onStateChange = vi.fn();
+    const onQueueOrderChange = vi.fn();
+    const view = (expanded: boolean) => (
+      <YouTubePlaylistPlayer
+        playlistId="PL-seek"
+        onStateChange={onStateChange}
+        onQueueOrderChange={onQueueOrderChange}
+        expanded={expanded}
+      />
+    );
+    const { rerender } = render(view(false));
+    const slider = () => screen.getByRole<HTMLInputElement>("slider", { name: "Track position" });
+    expect(slider()).toBeDisabled();
+    await fake.ready();
+    expect(slider()).toBeDisabled(); // seekTo on CUED would start the video.
+    fireEvent.change(slider(), { target: { value: "1" } });
+    expect(fake.seekTo).not.toHaveBeenCalled();
+    expect(fake.player.playVideo).not.toHaveBeenCalled();
+
+    vi.useFakeTimers();
+    try {
+      fake.getDuration.mockReturnValue(0);
+      fake.state(1);
+      const compactSlider = slider();
+      const frame = screen.getByRole("region", { name: "YouTube playlist player" });
+      expect(frame.nextElementSibling).toBe(compactSlider.closest(".music-seek-bar"));
+      expect(compactSlider).toBeDisabled();
+      expect(compactSlider).toHaveAttribute("aria-valuetext", "Track position unavailable");
+      fake.getDuration.mockReturnValue(185);
+      await act(async () => vi.advanceTimersByTimeAsync(1_000));
+      expect(compactSlider).toBeEnabled();
+      expect(compactSlider).toHaveAttribute("aria-valuetext", "0:42 of 3:05");
+      expect(compactSlider.parentElement).toHaveTextContent("0:42 / 3:05");
+      expect(compactSlider.parentElement?.querySelector("[aria-live]")).toBeNull();
+
+      fake.player.getCurrentTime.mockReturnValue(52);
+      await act(async () => vi.advanceTimersByTimeAsync(1_000));
+      expect(compactSlider).toHaveValue("52");
+      fake.state(2);
+      rerender(view(true));
+      expect(slider()).toBe(compactSlider);
+      expect(slider()).toBeEnabled();
+      onStateChange.mockClear();
+      fireEvent.input(slider(), { target: { value: "70" } });
+      expect(fake.seekTo).not.toHaveBeenCalled();
+      fireEvent.change(slider());
+      expect(fake.seekTo).toHaveBeenCalledExactlyOnceWith(70, true);
+      expect(slider()).toHaveAttribute("aria-valuetext", "1:10 of 3:05");
+      expect(fake.player.playVideo).not.toHaveBeenCalled();
+      expect(fake.player.pauseVideo).not.toHaveBeenCalled();
+      expect(fake.player.loadPlaylist).not.toHaveBeenCalled();
+      expect(fake.player.cuePlaylist).toHaveBeenCalledTimes(1);
+      expect(onStateChange).not.toHaveBeenCalled();
+      expect(onQueueOrderChange).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drops an in-flight scrub when native Next selects another occurrence of the same video", async () => {
+    api.listMusicPlaylistItems.mockResolvedValue([
+      { videoId: "a", title: "First A", position: 0, thumbnailUrl: null },
+      { videoId: "a", title: "Second A", position: 1, thumbnailUrl: null },
+    ]);
+    const fake = installSeekPlayer();
+    render(<YouTubePlaylistPlayer playlistId="PL-seek-native" onStateChange={vi.fn()} />);
+    await fake.ready();
+    fake.state(1);
+    const firstSlider = screen.getByRole("slider", { name: "Track position" });
+    expect(firstSlider).toBeEnabled();
+    fireEvent.input(firstSlider, { target: { value: "130" } });
+
+    // The provider index has already changed, but the callback hasn't arrived.
+    fake.player.getPlaylistIndex.mockReturnValue(1);
+    fireEvent.change(firstSlider);
+    expect(fake.seekTo).not.toHaveBeenCalled();
+    fake.state(3);
+    expect(screen.getByRole("slider", { name: "Track position" })).toBeDisabled();
+    fake.player.getCurrentTime.mockReturnValue(3);
+    fake.state(1);
+    const secondSlider = screen.getByRole("slider", { name: "Track position" });
+    expect(secondSlider).toBeEnabled();
+    expect(secondSlider).toHaveValue("3");
+    fireEvent.change(firstSlider, { target: { value: "130" } });
+    expect(fake.seekTo).not.toHaveBeenCalled();
+    fireEvent.change(secondSlider, { target: { value: "80" } });
+    expect(fake.seekTo).toHaveBeenCalledExactlyOnceWith(80, true);
+    expect(fake.player.loadPlaylist).not.toHaveBeenCalled();
+  });
+
+  it("does not reuse outgoing timing while the same iframe replaces or fails a playlist", async () => {
+    api.listMusicPlaylistItems.mockImplementation((id: string) =>
+      Promise.resolve([
+        { videoId: id === "PL-A" ? "a" : "b", title: id, position: 0, thumbnailUrl: null },
+      ]),
+    );
+    const fake = installSeekPlayer();
+    const onStateChange = vi.fn();
+    const view = (playlistId: string) => (
+      <I18nProvider locale="ru">
+        <YouTubePlaylistPlayer playlistId={playlistId} onStateChange={onStateChange} />
+      </I18nProvider>
+    );
+    const { rerender } = render(view("PL-A"));
+    const slider = () => screen.getByRole("slider", { name: "Позиция в треке" });
+    await fake.ready();
+    vi.useFakeTimers();
+    try {
+      fake.state(2);
+      const oldSlider = slider();
+      expect(oldSlider).toHaveAttribute("aria-valuetext", "0:42 из 3:05");
+      fireEvent.input(oldSlider, { target: { value: "100" } });
+
+      await act(async () => rerender(view("PL-B")));
+      expect(slider()).toBeDisabled();
+      expect(fake.constructorSpy).toHaveBeenCalledOnce();
+      expect(fake.player.cuePlaylist).toHaveBeenLastCalledWith(["b"], 0, 0);
+      fake.state(2); // The URL still describes A even though the index and list point to B.
+      expect(slider()).toBeDisabled();
+
+      fake.getVideoUrl.mockReturnValue("https://www.youtube.com/watch?v=b");
+      fake.getDuration.mockReturnValue(30);
+      fake.player.getCurrentTime.mockReturnValue(5);
+      await act(async () => vi.advanceTimersByTimeAsync(1_000));
+      expect(slider()).toBeEnabled();
+      expect(slider()).toHaveAttribute("aria-valuetext", "0:05 из 0:30");
+      fireEvent.change(oldSlider, { target: { value: "100" } });
+      expect(fake.seekTo).not.toHaveBeenCalled();
+      const failedSlider = slider();
+      fireEvent.input(failedSlider, { target: { value: "20" } });
+      act(() => fake.getEvents()?.onError?.());
+      fake.state(2); // A delayed old PAUSED must not make a failed track seekable.
+      expect(slider()).toBeDisabled();
+      fireEvent.change(failedSlider, { target: { value: "20" } });
+      expect(fake.seekTo).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("retries a failed shared API load through reload and ignores an unmounted consumer", async () => {
     api.listMusicPlaylistItems.mockResolvedValue([
       { videoId: "video-a", title: "Playlist A", position: 0, thumbnailUrl: null },
@@ -193,7 +351,7 @@ describe("YouTubePlaylistPlayer", () => {
     async (state) => {
       if (state === "empty") api.listMusicPlaylistItems.mockResolvedValue([]);
       else api.listMusicPlaylistItems.mockRejectedValue(new Error("details unavailable"));
-      const fake = installQueuePlayer();
+      const fake = installSeekPlayer();
       render(
         <YouTubePlaylistPlayer
           playlistId="PL-empty"
@@ -212,6 +370,12 @@ describe("YouTubePlaylistPlayer", () => {
         screen.getByRole("combobox"),
       );
       expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+      const slider = () => screen.getByRole("slider", { name: "Track position" });
+      expect(slider()).toBeDisabled();
+      fake.player.getPlaylist.mockReturnValue(["a"]);
+      fake.state(1);
+      if (state === "empty") expect(slider()).toBeDisabled();
+      else expect(slider()).toBeEnabled(); // Native-only fallback confirmed its current video.
     },
   );
 

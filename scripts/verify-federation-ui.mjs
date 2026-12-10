@@ -7,6 +7,7 @@
  */
 import assert from "node:assert/strict";
 import { enterManageSection, enterDeveloperSection } from "./workspace-menu-paths.mjs";
+import { selectYouTubePlayer } from "./verify-file-players-ui.mjs";
 import { randomUUID, createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -839,6 +840,7 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
     await page.getByRole("button", { name: "Start 20 second timer", exact: true }).tap();
     await expect(timer).toHaveAttribute("aria-label", "Pause timer");
     await timer.tap();
+    await selectYouTubePlayer(page);
     const handle = page.locator(".music-panel-handle");
     await handle.click();
     const playlists = page.getByRole("combobox", { name: "YouTube Music playlist", exact: true });

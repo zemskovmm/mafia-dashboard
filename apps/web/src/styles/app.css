@@ -2426,7 +2426,7 @@ button.player-seat.is-voting-highlight::after,
   position: relative;
   z-index: 80;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   width: min(356px, calc(100vw - 32px));
   margin: -90px auto 100px;
   overflow: hidden;
@@ -2434,6 +2434,138 @@ button.player-seat.is-voting-highlight::after,
   border: 1px solid var(--border);
   border-radius: 20px;
   box-shadow: 0 20px 70px rgb(0 0 0 / 60%);
+}
+.music-dock:not(:has(> .music-panel-handle)) {
+  grid-template-rows: minmax(0, 1fr);
+}
+.music-panel-handle:has(> small) {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  padding-inline: 12px;
+}
+.music-panel-handle > small {
+  justify-self: start;
+}
+.music-source-status {
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.music-source-status > p {
+  margin: 0;
+}
+.music-source-status .oauth-connect {
+  background: color-mix(in srgb, var(--accent) 35%, var(--bg));
+  border: 1px solid var(--accent);
+}
+.music-source-status .oauth-connect:hover {
+  background: color-mix(in srgb, var(--accent-hover) 40%, var(--bg));
+}
+.music-source-status .account-playlist-picker {
+  gap: 8px;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+.music-seek-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-inline: 10px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.music-seek-bar input[type="range"] {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 48px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  accent-color: var(--accent);
+}
+.local-music-player {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--panel);
+}
+.local-music-player > :not(.local-music-playlist) {
+  flex-shrink: 0;
+}
+.local-music-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  padding: 4px 10px;
+}
+.local-music-heading :is(h2, .local-music-current) {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.local-music-heading button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  padding-inline: 12px;
+}
+.local-music-current {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.local-music-heading h2 {
+  font-size: 0.95rem;
+}
+.local-music-playlist {
+  min-height: 0;
+  max-height: min(25dvh, 16rem);
+  padding: 4px 8px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.local-music-playlist ol {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.local-music-playlist li {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 4px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+  font-size: 0.8rem;
+}
+.local-music-playlist li > :first-child {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+.local-music-track[aria-current="true"] > span {
+  color: var(--accent-hover);
+}
+.local-music-playlist > button {
+  width: 100%;
+}
+.local-music-player [role="alert"] {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding-block: 4px;
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+}
+.local-music-player .live-music-controls {
+  border: 0;
+  border-radius: 0;
 }
 .youtube-dock.is-compact {
   position: fixed;
@@ -2444,7 +2576,11 @@ button.player-seat.is-voting-highlight::after,
   opacity: 0.75;
 }
 
-.youtube-dock.is-expanded {
+.youtube-dock.is-compact[data-source] {
+  opacity: 1;
+}
+.youtube-dock.is-expanded,
+.youtube-dock[data-source] {
   max-height: calc(100dvh - var(--main-card-top, 92px) - var(--dock-edge-inset));
 }
 .youtube-dock.is-expanded .youtube-player-frame {
@@ -2705,6 +2841,29 @@ button.player-seat.is-voting-highlight::after,
   min-height: 48px;
   padding: 0 5px;
   font-size: 0.68rem;
+}
+/* In a fixed-height rail, the 48px utility handle always owns its row.
+   Let the queues and utilities scroll, not the timelines or their footers. */
+@media (min-width: 1160px) and (min-height: 720px),
+  (min-width: 900px) and (max-width: 1159px) and (orientation: landscape) {
+  .live-side-panel.has-live-utilities > .music-dock[data-source].youtube-dock.is-compact {
+    flex: 0 0 auto;
+    max-height: calc(100% - 48px - var(--music-utility-space, 0px));
+  }
+  .live-side-panel:has(#game-utility-panels[data-expanded="true"]) {
+    --music-utility-space: 48px;
+  }
+}
+@media (min-width: 900px) and (max-width: 1159px) and (orientation: landscape) and (max-height: 650px) {
+  /* Keep room for the playlist picker below the video on short rails. */
+  .live-side-panel
+    .music-dock[data-source].is-expanded
+    :is(.youtube-player-video, .youtube-player-frame > iframe:first-child) {
+    height: 100px;
+  }
+  .music-dock[data-source] .youtube-session-queue {
+    padding: 4px;
+  }
 }
 .app-fixed-toolbar {
   position: fixed;
@@ -3146,6 +3305,32 @@ button.player-seat.is-voting-highlight::after,
 }
 .manage-music-setup .account-playlist-picker {
   padding: 12px;
+}
+.music-source-switch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.music-source-switch legend {
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.music-source-switch > button {
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px;
+  overflow-wrap: anywhere;
+  font-size: 0.82rem;
+  line-height: 1.2;
+}
+.music-source-switch > button[aria-pressed="true"] {
+  font-weight: 700;
+  background: rgb(from var(--accent) r g b / 25%);
+  border-color: var(--accent-hover);
 }
 .music-account-name {
   min-width: 0;
@@ -4742,7 +4927,15 @@ html:-webkit-full-screen #root {
   .youtube-player-frame > iframe:first-child {
     height: 80px;
   }
-  .youtube-dock.is-compact.is-expanded {
+  .app-shell:has(.music-dock:not([hidden])) {
+    --s6p-dock-height: 228px;
+  }
+  .music-dock:not(:has(> .music-panel-handle)) {
+    height: auto;
+    max-height: var(--s6p-dock-height);
+  }
+  .youtube-dock.is-compact.is-expanded,
+  .music-dock:has(.local-music-playlist:not([hidden])) {
     height: auto;
     max-height: calc(100dvh - var(--s6p-content-top) - var(--s6p-edge));
   }
@@ -5245,6 +5438,14 @@ html:-webkit-full-screen #root {
     border: 0;
     border-top: 1px solid var(--border);
     border-radius: 0 0 20px 20px;
+  }
+  .app-shell:has(> .setup-shell.is-player-setup)
+    .live-side-panel:has(> .music-dock[data-source])
+    > #game-utility-panels {
+    flex-shrink: 1;
+  }
+  .app-shell:has(> .setup-shell.is-player-setup) .live-side-panel > .music-dock[data-source] {
+    max-height: calc(100% - 96px);
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -82,13 +82,13 @@ const englishPlayersMusicMessages = {
   "Checking music account": "Checking YouTube Music account…",
   "Music playlist": "YouTube Music playlist",
   "Music account access not configured":
-    "Google account access is not configured yet, so music playback is unavailable.",
+    "YouTube Music is unavailable because Google account access is not configured on this server.",
   "Music account connection unavailable": "Connect YouTube Music account unavailable",
   "Music playlist ID": "YouTube Music playlist ID",
   "Paste music playlist ID": "Paste a playlist ID",
   "Music account": "YouTube Music account",
   "Music read-only guidance":
-    "Connect with least-privilege read-only access to choose playlists from your library.",
+    "Connect your Google account to choose a playlist. The dashboard can read your library but can’t change it.",
   "Connect music account": "Connect YouTube Music account",
   "Loading playlists for {account}": "Loading playlists for {account}…",
   "Music library": "YouTube Music library",
@@ -232,13 +232,13 @@ const russianPlayersMusicMessages = {
   "Checking music account": "Проверяем аккаунт YouTube Music…",
   "Music playlist": "Плейлист YouTube Music",
   "Music account access not configured":
-    "Доступ к аккаунту Google ещё не настроен, поэтому воспроизведение музыки недоступно.",
+    "YouTube Music недоступен: на этом сервере не настроен доступ к аккаунту Google.",
   "Music account connection unavailable": "Подключение аккаунта YouTube Music недоступно",
   "Music playlist ID": "ID плейлиста YouTube Music",
   "Paste music playlist ID": "Вставьте ID плейлиста",
   "Music account": "Аккаунт YouTube Music",
   "Music read-only guidance":
-    "Подключите аккаунт с доступом только на чтение, чтобы выбирать плейлисты из своей медиатеки.",
+    "Подключите аккаунт Google, чтобы выбрать плейлист. Приложение может читать вашу медиатеку, но не может её изменять.",
   "Connect music account": "Подключить аккаунт YouTube Music",
   "Loading playlists for {account}": "Загрузка плейлистов для {account}…",
   "Music library": "Медиатека YouTube Music",

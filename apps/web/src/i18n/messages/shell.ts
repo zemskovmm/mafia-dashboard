@@ -337,6 +337,8 @@ const englishShellMessages = {
   clubDeletedWithoutErasure:
     "Club deleted and access revoked. Complete erasure of private stored files is not guaranteed; files may remain indefinitely.",
   clubDeleteFailed: "The club could not be deleted.",
+  clubDeletedAudioCleanupFailed:
+    "The club was deleted, but its music files could not be cleared from this browser.",
   imageReadFailed: "That image could not be read.",
   clubDetails: "Club details",
   clubName: "Club name",
@@ -718,6 +720,8 @@ const russianShellMessages = {
   clubDeletedWithoutErasure:
     "Клуб удалён, доступ закрыт. Полное удаление файлов из закрытого хранилища не гарантируется; они могут храниться бессрочно.",
   clubDeleteFailed: "Не удалось удалить клуб.",
+  clubDeletedAudioCleanupFailed:
+    "Клуб удалён, но очистить его музыкальные файлы в этом браузере не удалось.",
   imageReadFailed: "Не удалось прочитать это изображение.",
   clubDetails: "Данные клуба",
   clubName: "Название клуба",

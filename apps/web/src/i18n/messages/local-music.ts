@@ -1,0 +1,78 @@
+import type { Message } from "./types.js";
+
+const en = {
+  "Music source": "Music source",
+  "Local music": "Local music",
+  "iPad files": "iPad files",
+  "iPad files playlist": "iPad files playlist",
+  "iPad files position": "iPad files position",
+  "iPad files controls": "iPad files controls",
+  Playlist: "Playlist",
+  "Local music playlist": "Local music playlist",
+  "Local music position": "Local music position",
+  "Local music controls": "Local music controls",
+  "Add music": "Add music",
+  "Loading local playlist…": "Loading local playlist…",
+  "No local tracks yet.": "No local tracks yet.",
+  "Retry reading playlist": "Retry reading playlist",
+  "Could not read the local playlist.": "Could not read the local playlist.",
+  "Could not save the selected files on this device.":
+    "Could not save the selected files on this device.",
+  "Could not remove the track from the local playlist.":
+    "Could not remove the track from the local playlist.",
+  "Could not play {track}.": "Could not play {track}.",
+  "Could not seek in {track}.": "Could not seek in {track}.",
+  "Local music fading is unavailable in this browser.":
+    "Local music fading is unavailable in this browser.",
+  Select: "Select",
+  "Select {track}": "Select {track}",
+  "Play now": "Play now",
+  "Play now: {track}": "Play now: {track}",
+  Remove: "Remove",
+  "Remove {track}": "Remove {track}",
+  "Fade in iPad files": "Fade in iPad files",
+  "Quick fade out iPad files": "Quick fade out iPad files",
+  "Slow fade out iPad files": "Slow fade out iPad files",
+  "Fade in local music": "Fade in local music",
+  "Quick fade out local music": "Quick fade out local music",
+  "Slow fade out local music": "Slow fade out local music",
+} as const satisfies Record<string, Message>;
+
+const ru = {
+  "Music source": "Источник музыки",
+  "Local music": "Музыка с устройства",
+  "iPad files": "Файлы iPad",
+  "iPad files playlist": "Плейлист файлов iPad",
+  "iPad files position": "Позиция в треке iPad",
+  "iPad files controls": "Управление музыкой iPad",
+  Playlist: "Плейлист",
+  "Local music playlist": "Плейлист музыки с устройства",
+  "Local music position": "Позиция в треке с устройства",
+  "Local music controls": "Управление музыкой с устройства",
+  "Add music": "Добавить музыку",
+  "Loading local playlist…": "Загрузка плейлиста с устройства…",
+  "No local tracks yet.": "В плейлисте пока нет треков.",
+  "Retry reading playlist": "Повторить загрузку плейлиста",
+  "Could not read the local playlist.": "Не удалось загрузить плейлист с устройства.",
+  "Could not save the selected files on this device.":
+    "Не удалось сохранить выбранные файлы на этом устройстве.",
+  "Could not remove the track from the local playlist.": "Не удалось удалить трек из плейлиста.",
+  "Could not play {track}.": "Не удалось воспроизвести «{track}».",
+  "Could not seek in {track}.": "Не удалось изменить позицию в треке «{track}».",
+  "Local music fading is unavailable in this browser.":
+    "В этом браузере недоступна плавная регулировка громкости музыки с устройства.",
+  Select: "Выбрать",
+  "Select {track}": "Выбрать «{track}»",
+  "Play now": "Воспроизвести сейчас",
+  "Play now: {track}": "Воспроизвести сейчас: «{track}»",
+  Remove: "Удалить",
+  "Remove {track}": "Удалить «{track}»",
+  "Fade in iPad files": "Плавное появление музыки iPad",
+  "Quick fade out iPad files": "Быстрое затухание музыки iPad",
+  "Slow fade out iPad files": "Медленное затухание музыки iPad",
+  "Fade in local music": "Плавное появление музыки с устройства",
+  "Quick fade out local music": "Быстрое затухание музыки с устройства",
+  "Slow fade out local music": "Медленное затухание музыки с устройства",
+} as const satisfies Record<keyof typeof en, Message>;
+
+export const localMusicMessages = { en, ru } as const;

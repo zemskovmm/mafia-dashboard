@@ -2,6 +2,12 @@ import { useMessages } from "../../i18n/I18nProvider.js";
 import { playersMusicMessages } from "../../i18n/messages/players-music.js";
 
 interface LiveMusicControlsProps {
+  readonly labels?: {
+    readonly region: string;
+    readonly fadeIn: string;
+    readonly quick: string;
+    readonly slow: string;
+  };
   readonly isPlaying: boolean;
   readonly canFadeIn: boolean;
   readonly onFadeIn: () => void;
@@ -10,6 +16,7 @@ interface LiveMusicControlsProps {
 }
 
 export const LiveMusicControls = ({
+  labels,
   isPlaying,
   canFadeIn,
   onFadeIn,
@@ -18,11 +25,14 @@ export const LiveMusicControls = ({
 }: LiveMusicControlsProps) => {
   const { t } = useMessages(playersMusicMessages);
   return (
-    <section className="live-music-controls" aria-label={t("Live music controls")}>
+    <section
+      className="live-music-controls"
+      aria-label={labels?.region ?? t("Live music controls")}
+    >
       <div>
         <button
           type="button"
-          aria-label={t("Music fade in")}
+          aria-label={labels?.fadeIn ?? t("Music fade in")}
           disabled={!canFadeIn}
           onClick={onFadeIn}
         >
@@ -30,7 +40,7 @@ export const LiveMusicControls = ({
         </button>
         <button
           type="button"
-          aria-label={t("Quick music fade out")}
+          aria-label={labels?.quick ?? t("Quick music fade out")}
           disabled={!isPlaying}
           onClick={onQuickFadeOut}
         >
@@ -38,7 +48,7 @@ export const LiveMusicControls = ({
         </button>
         <button
           type="button"
-          aria-label={t("Slow music fade out")}
+          aria-label={labels?.slow ?? t("Slow music fade out")}
           disabled={!isPlaying}
           onClick={onSlowFadeOut}
         >
