@@ -1951,8 +1951,13 @@ const ClubWorkspaceContent = ({
     ? (musicPreferences.source ?? (initialPlaylistId ? "youtube" : "local"))
     : "youtube";
   const showYouTube = musicSource === "youtube" && musicAccountConnected;
+  const musicExpanded =
+    musicPlayerExpanded &&
+    isManager &&
+    (showYouTube || (musicSource !== "youtube" && !!userId && !clearingAllData));
   const changeMusicSource = (source: MusicSource) => {
     if (source === musicSource) return;
+    setMusicPlayerExpanded(false);
     setMusicState("idle");
     setMusicPreferences((current) => {
       const next = { ...current, source };
@@ -2903,6 +2908,7 @@ const ClubWorkspaceContent = ({
       <LiveSidePanel
         game={view === "game" ? (previewGame ?? game) : null}
         hidden={view !== "game"}
+        musicExpanded={musicExpanded}
         phaseControlsTargetRef={setPhaseControlsTarget}
         onSelectVotingCandidate={
           view === "game" &&
@@ -2925,7 +2931,7 @@ const ClubWorkspaceContent = ({
           <MusicDock
             source={userId ? musicSource : undefined}
             showYouTube={showYouTube}
-            expanded={musicPlayerExpanded}
+            expanded={musicExpanded}
             onExpandedChange={setMusicPlayerExpanded}
             hidden={view !== "game"}
             isPlaying={musicState === "playing"}
@@ -2946,7 +2952,7 @@ const ClubWorkspaceContent = ({
                 playlistId={playlistId}
                 playlistPicker={<AccountPlaylistPicker {...musicPickerProps} view="playlist" />}
                 onStateChange={handleMusicState}
-                expanded={musicPlayerExpanded}
+                expanded={musicExpanded}
                 reloadRequest={musicReloadRequest}
                 rememberedQueueOrder={
                   musicPreferences.lastPlaylistId === playlistId ? musicPreferences.queueOrder : []
@@ -2977,6 +2983,8 @@ const ClubWorkspaceContent = ({
               <LocalMusicPlayer
                 key={musicSource}
                 deck={musicSource}
+                expanded={musicExpanded}
+                onExpandedChange={setMusicPlayerExpanded}
                 libraryKey={localMusicLibraryKey(club.id, userId, musicSource)}
               />
             ) : null}

@@ -5172,7 +5172,19 @@ describe("developer menu", () => {
         name: "Music source",
       });
     const choice = (name: string) => within(source()).getByRole("button", { name });
+    const rail = screen.getByRole("complementary", { name: "Live game controls" });
+    await user.click(screen.getByRole("button", { name: "Start 60 second timer" }));
+    await user.click(screen.getByRole("button", { name: "Pause timer" }));
+    const checkExpansion = async (label: string) => {
+      const handle = dock.getByRole("button", { name: label });
+      await user.click(handle);
+      expect(handle).toHaveAttribute("aria-expanded", "true");
+      expect(rail).not.toContainElement(screen.getByRole("button", { name: "Resume timer" }));
+      await user.click(handle);
+      expect(rail).toContainElement(screen.getByRole("button", { name: "Resume timer" }));
+    };
     expect(dock.getByRole("region", { name: "Local music" })).toBeVisible();
+    await checkExpansion("Local music playlist");
     expect(dock.queryByRole("group", { name: "Music source" })).toBeNull();
     await openSetup();
     expect(
@@ -5185,6 +5197,7 @@ describe("developer menu", () => {
     expect(choice("iPad files")).toHaveAttribute("aria-pressed", "true");
     await closeSetup();
     expect(dock.getByRole("region", { name: "iPad files" })).toBeVisible();
+    await checkExpansion("iPad files playlist");
     expect(dock.queryByRole("region", { name: "Local music" })).toBeNull();
     expect(screen.queryByTestId("youtube-player")).toBeNull();
     expect(readMusicPreferences(window.localStorage, testClub.id)).toMatchObject({
@@ -5195,6 +5208,7 @@ describe("developer menu", () => {
     await closeSetup();
     const player = await dock.findByTestId("youtube-player");
     expect(dock.queryByRole("region", { name: "iPad files" })).toBeNull();
+    await checkExpansion("Music player panel handle");
     await user.click(dock.getByRole("button", { name: "Music player panel handle" }));
     expect(dock.queryByRole("group", { name: "Music source" })).toBeNull();
     await openSetup();
@@ -5204,6 +5218,7 @@ describe("developer menu", () => {
     expect(screen.queryByTestId("youtube-player")).toBeNull();
     expect(choice("YouTube Music")).toHaveAttribute("aria-pressed", "true");
     await closeSetup();
+    expect(rail).toContainElement(screen.getByRole("button", { name: "Resume timer" }));
     expect(dock.getByRole("link", { name: "Connect YouTube Music account" })).toHaveAttribute(
       "href",
       "/api/music/oauth/start",

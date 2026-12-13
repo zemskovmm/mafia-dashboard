@@ -4,6 +4,7 @@ import { useMessages } from "../../i18n/I18nProvider.js";
 import { gameMessages } from "../../i18n/messages/game.js";
 import { readCountdown, startCountdown, toggleCountdown } from "./timer.js";
 import type { CountdownState } from "./timer.js";
+import { TimerFacePlacement } from "./TimerFacePlacement.js";
 import { ActivationGlassSweep } from "../theme/ActivationGlassSweep.js";
 import "./TimerControls.css";
 
@@ -25,7 +26,11 @@ const scheduleFaintChime = (context: AudioContext, seconds: number): OscillatorN
   return oscillator;
 };
 
-export const TimerControls = forwardRef<TimerControlsHandle>((_, ref) => {
+interface TimerProps {
+  readonly tableTarget?: HTMLDivElement | null;
+}
+
+export const TimerControls = forwardRef<TimerControlsHandle, TimerProps>((props, ref) => {
   const { t } = useMessages(gameMessages);
   const [timer, setTimer] = useState<CountdownState | null>(null);
   const [remaining, setRemaining] = useState(0);
@@ -129,41 +134,43 @@ export const TimerControls = forwardRef<TimerControlsHandle>((_, ref) => {
           </button>
         ))}
       </div>
-      <button
-        type="button"
-        className={`timer-display timer-feedback-button${remaining <= 10 && remaining > 0 ? " is-warning" : ""}`}
-        aria-label={
-          timer === null || timer.status === "expired"
-            ? t("timer.face")
-            : timer.status === "paused"
-              ? t("timer.resume")
-              : t("timer.pause")
-        }
-        disabled={timer === null || timer.status === "expired"}
-        onClick={(event) => {
-          const now = Date.now();
-          const previous = lastPointerTapRef.current;
-          lastPointerTapRef.current = event.detail === 0 ? null : now;
-          if (
-            event.detail > 0 &&
-            previous !== null &&
-            now - previous >= 0 &&
-            now - previous <= 350
-          ) {
-            lastPointerTapRef.current = null;
-            cancelScheduledWarning();
-            setTimer(null);
-            setRemaining(0);
-          } else {
-            toggle();
+      <TimerFacePlacement active={remaining > 0} target={props.tableTarget}>
+        <button
+          type="button"
+          className={`timer-display timer-feedback-button${remaining <= 10 && remaining > 0 ? " is-warning" : ""}`}
+          aria-label={
+            timer === null || timer.status === "expired"
+              ? t("timer.face")
+              : timer.status === "paused"
+                ? t("timer.resume")
+                : t("timer.pause")
           }
-        }}
-      >
-        <ActivationGlassSweep disabled={timer === null || timer.status === "expired"} />
-        <span className="timer-label">{t("timer.label")}</span>
-        <strong>{remaining.toString().padStart(2, "0")}</strong>
-        <span>{t("timer.seconds")}</span>
-      </button>
+          disabled={timer === null || timer.status === "expired"}
+          onClick={(event) => {
+            const now = Date.now();
+            const previous = lastPointerTapRef.current;
+            lastPointerTapRef.current = event.detail === 0 ? null : now;
+            if (
+              event.detail > 0 &&
+              previous !== null &&
+              now - previous >= 0 &&
+              now - previous <= 350
+            ) {
+              lastPointerTapRef.current = null;
+              cancelScheduledWarning();
+              setTimer(null);
+              setRemaining(0);
+            } else {
+              toggle();
+            }
+          }}
+        >
+          <ActivationGlassSweep disabled={timer === null || timer.status === "expired"} />
+          <span className="timer-label">{t("timer.label")}</span>
+          <strong>{remaining.toString().padStart(2, "0")}</strong>
+          <span>{t("timer.seconds")}</span>
+        </button>
+      </TimerFacePlacement>
       <div className="timer-side-presets">
         {([20, 10] as const).map((seconds) => (
           <button

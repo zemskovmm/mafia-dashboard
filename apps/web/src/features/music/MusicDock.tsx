@@ -44,7 +44,7 @@ export const MusicDock = ({
 
   return (
     <section
-      className={`music-dock youtube-dock is-compact${expanded && showYouTube ? " is-expanded" : ""}`}
+      className={`music-dock youtube-dock is-compact${expanded ? " is-expanded" : ""}`}
       data-source={source}
       aria-label={t("Table music dock")}
       hidden={hidden}

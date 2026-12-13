@@ -554,6 +554,12 @@ export async function verifyFilePlayers({
     await playlist(deck, tracks);
     await settleSidePanel();
     await timeline(deck.range, `${deck.name} expanded`);
+    const rail = await page.locator(".live-side-panel").boundingBox();
+    const player = await dock.boundingBox();
+    assert.ok(
+      near(player.y, rail.y) && near(player.y + player.height, rail.y + rail.height),
+      `${deck.name} must fill the sidebar`,
+    );
     await assertLiveMusicSource(page, source);
     await deck.region
       .getByRole("button", { name: `Select ${tracks[1].file.name}`, exact: true })

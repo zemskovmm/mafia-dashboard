@@ -15,6 +15,8 @@ import { LiveMusicControls } from "./LiveMusicControls.js";
 interface LocalMusicPlayerProps {
   readonly libraryKey: string;
   readonly deck?: FileDeck;
+  readonly expanded?: boolean;
+  readonly onExpandedChange?: (expanded: boolean) => void;
 }
 
 type StorageError =
@@ -24,7 +26,12 @@ type StorageError =
 
 type LibraryOperation = (key: string) => Promise<readonly LocalTrack[]>;
 
-export const LocalMusicPlayer = ({ libraryKey, deck = "local" }: LocalMusicPlayerProps) => {
+export const LocalMusicPlayer = ({
+  libraryKey,
+  deck = "local",
+  expanded,
+  onExpandedChange,
+}: LocalMusicPlayerProps) => {
   const { t } = useMessages(localMusicMessages);
   const title = t(deck === "local" ? "Local music" : "iPad files");
   const playlistId = useId();
@@ -34,7 +41,8 @@ export const LocalMusicPlayer = ({ libraryKey, deck = "local" }: LocalMusicPlaye
   const audioRef = useRef<LocalAudio>(null);
   const [tracks, setTracks] = useState<readonly LocalTrack[]>([]);
   const [playback, setPlayback] = useState(idleLocalPlayback);
-  const [playlistOpen, setPlaylistOpen] = useState(false);
+  const [localExpanded, setLocalExpanded] = useState(false);
+  const playlistOpen = expanded ?? localExpanded;
   const [busy, setBusy] = useState(true);
   const [hasPlaylist, setHasPlaylist] = useState(false);
   const [storageError, setStorageError] = useState<StorageError | null>(null);
@@ -127,7 +135,7 @@ export const LocalMusicPlayer = ({ libraryKey, deck = "local" }: LocalMusicPlaye
           aria-label={t(deck === "local" ? "Local music playlist" : "iPad files playlist")}
           aria-expanded={playlistOpen}
           aria-controls={playlistId}
-          onClick={() => setPlaylistOpen(!playlistOpen)}
+          onClick={() => (onExpandedChange ?? setLocalExpanded)(!playlistOpen)}
         >
           {t("Playlist")}
         </button>

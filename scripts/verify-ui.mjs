@@ -338,7 +338,11 @@ const settleSidePanel = () =>
   page.locator(".live-side-panel").evaluate(async (panel) => {
     panel.getBoundingClientRect();
     await Promise.all(
-      [...panel.querySelectorAll(".panel-reveal, .panel-reveal-content, .youtube-player-video")]
+      [
+        ...panel.querySelectorAll(
+          ".music-dock, .panel-reveal, .panel-reveal-content, .youtube-player-video",
+        ),
+      ]
         .flatMap((node) => node.getAnimations())
         .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
         .map((animation) => animation.finished.catch(() => undefined)),
@@ -426,10 +430,12 @@ const verifyFadeSafeAreas = async (state) => {
       await page.locator(".music-panel-handle").click();
       await page.locator(".youtube-session-queue").waitFor();
       await verifyFadeFooter(`${state}-safe-area-${bottom}px-expanded`, bottom);
-      await page.locator(".utility-panels-toggle").click();
-      await verifyFadeFooter(`${state}-safe-area-${bottom}px-utilities-hidden`, bottom);
+      await page.locator(".music-panel-handle").click();
       await page.locator(".utility-panels-toggle").click();
       await page.locator(".music-panel-handle").click();
+      await verifyFadeFooter(`${state}-safe-area-${bottom}px-utilities-hidden`, bottom);
+      await page.locator(".music-panel-handle").click();
+      await page.locator(".utility-panels-toggle").click();
       const fullscreen = page.getByRole("button", { name: "Enter fullscreen", exact: true });
       if (await fullscreen.isVisible()) {
         await fullscreen.click();
@@ -456,6 +462,7 @@ const verifyUtilityToggle = async () => {
         const sample = () => {
           frames.push({
             height: panel.getBoundingClientRect().height,
+            timerX: document.querySelector(".timer-display")?.getBoundingClientRect().x,
             time: performance.now() - started,
           });
           if (performance.now() - started < 420) requestAnimationFrame(sample);
@@ -481,6 +488,7 @@ const verifyUtilityToggle = async () => {
         throw new Error(`Panel ${direction} did not animate its height: ${JSON.stringify(frames)}`);
       }
       console.log(`Panel ${direction} frames: ${JSON.stringify(frames)}`);
+      return { frames, reduced };
     };
   };
   await page.evaluate(() => document.fonts.ready);
@@ -604,16 +612,35 @@ const verifyUtilityToggle = async () => {
   await toggle.press("Enter");
   await page.getByRole("button", { name: "Pause timer", exact: true }).click();
   const handle = music.locator(".music-panel-handle");
+  await settleSidePanel();
+  const home = await timer.boundingBox();
+  const seconds = await timer.locator("strong").innerText();
   const queueReveal = await observeMotion(music.locator(".youtube-queue-reveal"));
   await handle.click();
-  await queueReveal("reveal");
+  const outward = await queueReveal("reveal");
   await music.locator(".youtube-session-queue").waitFor();
   await verifyFadeFooter("player-expanded");
-  await toggle.click();
-  await verifyFadeFooter("player-expanded-utilities-hidden");
+  const floating = page.getByRole("button", { name: "Resume timer", exact: true });
+  await expect(floating.locator("strong")).toHaveText(seconds);
+  await floating.click({ trial: true });
+  const clock = await floating.boundingBox();
+  const panel = await rail.boundingBox();
+  assert.ok(clock.x >= 0 && clock.x + clock.width <= panel.x && clock.y >= panel.y);
+  await expect(toggle).not.toBeVisible();
   const queueCollapse = await observeMotion(music.locator(".youtube-queue-reveal"));
   await handle.click();
-  await queueCollapse("collapse");
+  const inward = await queueCollapse("collapse");
+  for (const { frames, reduced } of [outward, inward]) {
+    if (!reduced) {
+      assert.ok(
+        frames.some(({ timerX }) => timerX > clock.x + 5 && timerX < home.x - 5),
+        "Timer must move through intermediate positions in both directions",
+      );
+    }
+  }
+  await expect(timer.locator("strong")).toHaveText(seconds);
+  assert.deepEqual(await timer.boundingBox(), home);
+  await toggle.click();
   await verifyFadeFooter("player-collapsed-utilities-hidden");
   await toggle.click();
   await verifyFadeFooter("player-collapsed");
@@ -927,6 +954,8 @@ const measureMusic = () =>
     const queue = dock.querySelector(".youtube-session-queue");
     return {
       dock: box(dock),
+      rail:
+        getComputedStyle(dock.parentElement).position === "fixed" ? box(dock.parentElement) : null,
       seek: box(dock.querySelector(":scope > .music-seek-bar")),
       controls: [
         dock.querySelector(".music-panel-handle"),
@@ -1032,7 +1061,9 @@ const verifyMusicExpansion = async (label, expectedRows = 5) => {
     !near(compact.dock.bottom, expanded.dock.bottom) ||
     expanded.dock.y < 0 ||
     expanded.dock.bottom > expanded.viewportHeight + 1 ||
-    expanded.queue.height > expanded.queueContentHeight + 1 ||
+    (expanded.rail &&
+      (!near(expanded.dock.y, expanded.rail.y) ||
+        !near(expanded.dock.bottom, expanded.rail.bottom))) ||
     !near(expanded.controls[0].bottom, expanded.video.y) ||
     !near(expanded.video.bottom, expanded.queue.y) ||
     !near(expanded.queue.bottom, expanded.seek.y) ||
@@ -1042,7 +1073,7 @@ const verifyMusicExpansion = async (label, expectedRows = 5) => {
     expanded.seek.height <= 0
   ) {
     throw new Error(
-      `Expanded music is not content-sized and bounded (${label}): ${JSON.stringify({ compact, expanded })}`,
+      `Expanded music must fill the rail and stay bounded (${label}): ${JSON.stringify({ compact, expanded })}`,
     );
   }
   const queue = page.locator(".youtube-queue-reveal > .panel-reveal-content");

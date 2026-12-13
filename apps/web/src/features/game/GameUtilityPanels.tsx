@@ -13,12 +13,14 @@ import { LiquidCardGlass } from "../theme/LiquidCardGlass.js";
 
 export interface GameUtilityPanelsProps {
   readonly game: GameState | null;
+  readonly timerTarget?: HTMLDivElement | null;
   readonly phaseControlsTargetRef?: Ref<HTMLDivElement>;
   readonly onSelectVotingCandidate?: (seat: number) => void;
 }
 
 export const GameUtilityPanels = ({
   game,
+  timerTarget,
   phaseControlsTargetRef,
   onSelectVotingCandidate,
 }: GameUtilityPanelsProps) => {
@@ -60,7 +62,7 @@ export const GameUtilityPanels = ({
   return (
     <>
       <div className="utility-panel-section" data-panel="timer">
-        <TimerControls />
+        <TimerControls tableTarget={timerTarget} />
         <div ref={phaseControlsTargetRef} className="table-advance timer-advance" />
       </div>
       {showVotingOrder ? (

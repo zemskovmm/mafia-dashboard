@@ -119,6 +119,49 @@ describe("LiveSidePanel", () => {
     }
   });
 
+  it("keeps only an active countdown usable outside the rail while music fills it", () => {
+    vi.useFakeTimers();
+    try {
+      const game = createDayGame();
+      const panel = (expanded: boolean) => (
+        <LiveSidePanel game={game} musicExpanded={expanded}>
+          <div>Music</div>
+        </LiveSidePanel>
+      );
+      const { rerender } = render(panel(false));
+      const rail = screen.getByRole("complementary");
+      const timer = screen.getByRole("region", { name: "Timer controls" });
+      rerender(panel(true));
+      expect(screen.queryByRole("region", { name: "Timer controls" })).toBeNull();
+      expect(screen.queryByRole("region", { name: "Voting order" })).toBeNull();
+      expect(screen.queryByRole("button")).toBeNull();
+
+      rerender(panel(false));
+      fireEvent.click(screen.getByRole("button", { name: "Start 20 second timer" }));
+      rerender(panel(true));
+      act(() => vi.advanceTimersByTime(2000));
+      const face = screen.getByRole("button", { name: "Pause timer" });
+      expect(rail).not.toContainElement(face);
+      expect(face.querySelector("strong")).toHaveTextContent("18");
+      fireEvent.click(face);
+      rerender(panel(false));
+      act(() => vi.advanceTimersByTime(2000));
+      expect(timer).toContainElement(screen.getByRole("button", { name: "Resume timer" }));
+      expect(timer.querySelector("strong")).toHaveTextContent("18");
+
+      fireEvent.click(screen.getByRole("button", { name: "Hide timer and voting" }));
+      rerender(panel(true));
+      fireEvent.click(screen.getByRole("button", { name: "Resume timer" }));
+      act(() => vi.advanceTimersByTime(18000));
+      expect(screen.queryByRole("button")).toBeNull();
+      rerender(panel(false));
+      expect(screen.getByRole("button", { name: "Show timer and voting" })).toBeVisible();
+      expect(timer.querySelector("strong")).toHaveTextContent("00");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("uses one CSS-native glass surface for the live rail", () => {
     render(
       <LiveSidePanel game={createDayGame()}>
