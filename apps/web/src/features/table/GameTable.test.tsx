@@ -14,7 +14,7 @@ const seats: TableSeatView[] = Array.from({ length: 10 }, (_, index) => ({
 
 describe("GameTable", () => {
   it.each(["glass", "classic", "heritage", "noir"] as const)(
-    "keeps the original %s front name and uses an external caption only while down or departed",
+    "keeps the %s front name and reserves external captions for printed backs",
     (style) => {
       let name = "Alexandra Very-Long-Player-Name";
       const tree = (
@@ -39,16 +39,21 @@ describe("GameTable", () => {
         [false, false, false, false],
         [true, false, false, false],
         [false, true, false, false],
+        [true, true, false, true],
         [true, true, true, false],
         [true, true, true, true],
         [false, false, false, false],
       ]) {
         rerender(tree(privacy, departed, completed, readOnly));
         const card = screen.getByRole(readOnly ? "group" : "button", { name: `Seat 1: ${name}` });
-        const external = !completed && (departed || (privacy && style !== "glass"));
         const caption = container.querySelector(".seat-anchor > .player-seat-caption");
+        if (style === "glass" && departed && !completed) {
+          expect(caption).toBeNull();
+          expect(card).not.toHaveTextContent(name);
+          continue;
+        }
         expect(container.querySelectorAll(".seat-name,.printed-player-card__name")).toHaveLength(1);
-        if (external) {
+        if (style !== "glass" && !completed && (departed || privacy)) {
           expect(caption).toHaveTextContent(name);
           expect(caption).toHaveAttribute("title", name);
           expect(card.nextElementSibling).toBe(caption);

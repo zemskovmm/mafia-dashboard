@@ -104,12 +104,16 @@ describe.each(["glass", "classic", "heritage", "noir"] as const)(
         expectNoFouls(card(victim));
         expect(card(victim).querySelector(".card-nomination-symbol")).not.toBeNull();
         expect(card(victim).querySelector(".card-support")).toHaveTextContent("+2");
-        expect(card(victim).parentElement?.querySelector(".player-seat-caption")).toHaveTextContent(
-          `Player ${victim}`,
-        );
+        const expectDepartureName = () => {
+          const caption = card(victim).parentElement?.querySelector(".player-seat-caption");
+          if (style === "glass") expect(caption).toBeNull();
+          else expect(caption).toHaveTextContent(`Player ${victim}`);
+        };
+        expectDepartureName();
         expectFouls(neighbor, 1);
         act(() => vi.runAllTimers());
         expect(card(victim)).not.toHaveAttribute("data-player-exit");
+        expectDepartureName();
         expectNoFouls(card(victim));
         unmount();
         const restored = render(tree(departed, true));

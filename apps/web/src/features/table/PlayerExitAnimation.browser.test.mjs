@@ -176,6 +176,15 @@ await writeFile(
   `<!doctype html><meta charset="utf-8"><title>Player exit · real component verification</title><style>${appCss}\n${stylesheet}\n${fixtureCss}</style><div id="fixture"></div><script>${javascript.replaceAll("</script", "<\\/script")}</script>`,
 );
 
+// Enhanced Glass needs a secure context. Serve only the bundled fixture through Playwright.
+const installFixture = async (page) => {
+  const html = await readFile(join(output, "fixture.html"), "utf8");
+  await page.route("https://player-exit.test/**", (route) =>
+    route.fulfill({ status: 200, contentType: "text/html", body: html }),
+  );
+  await page.goto("https://player-exit.test/");
+  await page.waitForFunction(() => !!window.exitFixture);
+};
 const cardSelector = (seat) => `.seat-anchor[data-seat="${seat}"] > .player-seat`;
 const near = (a, b, label) => assert.ok(Math.abs(a - b) < 0.7, `${label}: ${a} / ${b}`);
 const pixelDifference = (before, after) => {
@@ -240,9 +249,7 @@ for (const [name, engine, launch] of [
       const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
       try {
-        await page.setContent('<div id="fixture"></div>');
-        await page.addStyleTag({ content: appCss + stylesheet + fixtureCss });
-        await page.addScriptTag({ content: javascript });
+        await installFixture(page);
         await page.getByText("Player exit animation", { exact: true }).first().waitFor();
         await page.locator(".player-exit-controls > summary").click();
         assert.equal(await page.getByLabel("Lift duration", { exact: true }).inputValue(), "100");
@@ -287,6 +294,7 @@ for (const [name, engine, launch] of [
         await page.waitForFunction(
           () => !document.querySelector(".seat-anchor [data-player-exit]"),
         );
+        assert.equal(await page.locator(".seat-anchor > .player-seat-caption").count(), 0);
         assert.equal(
           await page.locator(`${cardSelector(victim)} .player-torn-fragment`).count(),
           2,
@@ -309,11 +317,8 @@ for (const [name, engine, launch] of [
             front: getComputedStyle(element.querySelector(".player-exit-front")).visibility,
             back: getComputedStyle(element.querySelector(".player-exit-back")).visibility,
             reverseNames: element.querySelectorAll(".player-exit-back .seat-name").length,
-            visibleNames: [
-              ...element.parentElement.querySelectorAll(":scope > .player-seat-caption"),
-            ]
-              .filter((node) => getComputedStyle(node).visibility === "visible")
-              .map((node) => node.textContent),
+            caption: Boolean(element.parentElement.querySelector(":scope > .player-seat-caption")),
+            label: element.getAttribute("aria-label"),
             roles: element.querySelectorAll(".player-role-icon[role=img]").length,
             glass: element.querySelectorAll(":scope > .liquid-card-glass").length,
           }));
@@ -323,10 +328,10 @@ for (const [name, engine, launch] of [
           assert.equal(pose.front, fraction < 0.5 ? "visible" : "hidden");
           assert.equal(pose.back, fraction < 0.5 ? "hidden" : "visible");
           assert.equal(pose.reverseNames, 0, "Known Glass reverses never contain a player name");
-          assert.deepEqual(
-            pose.visibleNames,
-            [`Player ${victim}`],
-            "The public external caption survives both sides of the Glass turn",
+          assert.equal(pose.caption, false, "No name tag on either side of the Glass turn");
+          assert.ok(
+            pose.label.includes(`Player ${victim}`),
+            "The seat retains its accessible name",
           );
           assert.ok(
             await card.evaluate((element) => {
@@ -582,6 +587,7 @@ for (const [name, engine, launch] of [
         );
         victim = await begin(page);
         await sample(page, 0.7);
+        assert.equal(await page.locator(".seat-anchor > .player-seat-caption").count(), 0);
         await page.screenshot({ path: join(output, `${name}-glass-reveal.png`) });
         await page.evaluate(() => window.exitFixture.correction());
         if (name === "chrome") {
@@ -627,12 +633,7 @@ for (const [name, engine, launch] of [
       const results = [];
       page.on("pageerror", (error) => errors.push(error.message));
       try {
-        const html = await readFile(join(output, "fixture.html"), "utf8");
-        await page.route("http://player-exit.test/**", (route) =>
-          route.fulfill({ status: 200, contentType: "text/html", body: html }),
-        );
-        await page.goto("http://player-exit.test/");
-        await page.waitForFunction(() => !!window.exitFixture);
+        await installFixture(page);
         for (const style of ["glass", "classic", "heritage", "noir"]) {
           for (const cause of ["vote", "discipline"]) {
             await page.evaluate(
@@ -734,12 +735,5 @@ runDepartureScenarios({
     ["webkit", () => webkit.launch({ headless: true })],
   ],
   output,
-  install: async (page) => {
-    const html = await readFile(join(output, "fixture.html"), "utf8");
-    await page.route("http://player-exit.test/**", (route) =>
-      route.fulfill({ status: 200, contentType: "text/html", body: html }),
-    );
-    await page.goto("http://player-exit.test/");
-    await page.waitForFunction(() => !!window.exitFixture);
-  },
+  install: installFixture,
 });

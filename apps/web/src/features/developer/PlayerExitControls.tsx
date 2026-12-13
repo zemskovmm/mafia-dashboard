@@ -368,7 +368,7 @@ export const PlayerExitControls = ({
               </PrintedPlayerCard>
             )}
           </div>
-          {deceased ? <PlayerCardCaption name={t("sample")} /> : null}
+          {deceased && style !== "glass" ? <PlayerCardCaption name={t("sample")} /> : null}
         </div>
         {preview?.action === "opposing-result" ? (
           <PlayerFeedback

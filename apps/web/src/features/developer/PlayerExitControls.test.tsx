@@ -141,16 +141,13 @@ describe("player exit controls", () => {
         const card = container.querySelector<HTMLElement>(".player-exit-preview .player-seat")!;
         expect(card).toHaveAttribute("data-card-style", style);
         const departed = ["unknown", "mafia", "vote", "fourth-foul", "exclusion"].includes(action);
-        if (departed) {
-          expect(card.querySelector(".seat-name,.printed-player-card__name")).toBeNull();
+        const name = card.querySelector(".seat-name,.printed-player-card__name");
+        if (departed) expect(name).toBeNull();
+        else expect(name).toHaveTextContent(card.getAttribute("aria-label")!);
+        if (departed && style !== "glass") {
           expect(card.nextElementSibling).toHaveClass("player-seat-caption");
           expect(card.nextElementSibling).toHaveTextContent(card.getAttribute("aria-label")!);
-        } else {
-          expect(card.querySelector(".seat-name,.printed-player-card__name")).toHaveTextContent(
-            card.getAttribute("aria-label")!,
-          );
-          expect(card.nextElementSibling).toBeNull();
-        }
+        } else expect(card.nextElementSibling).toBeNull();
         if (style === "glass") {
           expect(card.firstElementChild).toHaveClass("liquid-card-glass");
           expect(card.querySelectorAll(":scope > .liquid-card-glass")).toHaveLength(1);
@@ -257,7 +254,7 @@ describe("player exit controls", () => {
       rerender(fixture(false));
       expect(animations.every((animation) => animation.cancel.mock.calls.length === 1)).toBe(true);
       expect(container.querySelectorAll(".player-exit-face")).toHaveLength(0);
-      expect(container.querySelectorAll(".player-exit-preview .seat-name")).toHaveLength(1);
+      expect(container.querySelector(".player-exit-preview .seat-name")).toBeNull();
       expect(container.querySelectorAll(".player-exit-preview .deceased-cross")).toHaveLength(1);
       expect(card).toHaveClass("status-eliminated");
       expect(card).not.toHaveClass("is-exiting");
@@ -300,7 +297,7 @@ describe("player exit controls", () => {
       fireEvent.click(preview);
       expect(animate).not.toHaveBeenCalled();
       expect(container.querySelectorAll(".player-exit-face")).toHaveLength(0);
-      expect(container.querySelectorAll(".player-exit-preview .seat-name")).toHaveLength(1);
+      expect(container.querySelector(".player-exit-preview .seat-name")).toBeNull();
       expect(container.querySelectorAll(".player-exit-preview .deceased-cross")).toHaveLength(1);
       expect(container.querySelector(".player-exit-preview .player-seat")).toHaveClass(
         "status-eliminated",

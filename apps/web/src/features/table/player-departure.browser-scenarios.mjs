@@ -626,8 +626,8 @@ async function assertNaturalContinuity(page, style, cause, recording, prefix, cl
       assert.equal(row.cardNames, 0, "No names inside either face or fragment artwork");
       assert.equal(
         row.identity.length,
-        1,
-        "Exactly one external caption throughout departure playback",
+        style === "glass" ? 0 : 1,
+        "Only printed cards have an external caption during departure playback",
       );
       for (const node of row.identity) {
         assert.ok(
@@ -773,7 +773,11 @@ async function materialOpacity(card, style, expected, path) {
   close(state.host.opacity, 1, "The semantic host never fades public content", 0.01);
   assert.equal(state.host.visibility, "visible", "The departed host is actually visible");
   assert.equal(state.cardNames, 0, "No names inside either card face or fragments");
-  assert.equal(state.identity.length, 1, "One public external caption for every departure cause");
+  assert.equal(
+    state.identity.length,
+    style === "glass" ? 0 : 1,
+    "Only printed backs have captions",
+  );
   assert.ok(state.status.length > 0, "The real public status rails survive the departure");
   for (const node of [...state.identity, ...state.status])
     close(node.effectiveOpacity, 1, `Unfaded public content: ${node.target}`, 0.01);

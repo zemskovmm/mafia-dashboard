@@ -84,7 +84,11 @@ export function assertPlayerCardDeparturePaint(paint, cause, finalOpacity) {
   close(paint.fade, finalOpacity, `${cause}: configured persistent material fade`);
   close(paint.opacity, 1, "Public semantic host is not faded");
   assert.equal(paint.cardNames, 0, "Player names never appear inside card faces or fragments");
-  assert.equal(paint.identity.length, 1, "One persistent external public identity");
+  assert.equal(
+    paint.identity.length,
+    paint.style === "glass" ? 0 : 1,
+    "Only printed backs have an external public identity",
+  );
   for (const item of [...paint.identity, ...paint.status]) {
     close(item.opacity, 1, "Public identity/status is not faded by any ancestor");
     assert.equal(item.visible, true, "Public identity/status remains painted");
@@ -102,9 +106,14 @@ export function assertPlayerCardDeparturePaint(paint, cause, finalOpacity) {
     close(paint.opticalParentOpacity, 1, "Glass optical parent is not a second fade multiplier");
 }
 
-/** Face names follow their real visibility tracks; only down/departed names stay outside. */
+/** Face names follow their real visibility tracks; only printed backs use captions. */
 export function assertPlayerCardTurnNames(frame) {
-  const external = frame.style === "glass" ? Boolean(frame.cause) : frame.face === "back";
+  if (frame.style === "glass" && frame.cause) {
+    assert.equal(frame.captionCount, 0, "Departed Glass cards have no caption");
+    assert.equal(frame.names.length, 0, "Departed Glass cards have no on-card name");
+    return;
+  }
+  const external = frame.style !== "glass" && frame.face === "back";
   const revealing = !external && frame.style !== "glass" && frame.hostTurns > 0 && frame.caption;
   assert.equal(
     frame.captionCount,
@@ -596,7 +605,7 @@ export async function runPlayerCardStyleScenarios({
         const style = host.getAttribute("data-card-style");
         const face = host.getAttribute("data-card-face");
         const cause = host.getAttribute("data-departure-cause");
-        const external = style === "glass" ? Boolean(cause) : face === "back";
+        const external = style !== "glass" && face === "back";
         const publicNames = [...anchor.querySelectorAll(":scope > .player-seat-caption")];
         const cardNames = [
           ...host.querySelectorAll(
@@ -605,8 +614,22 @@ export async function runPlayerCardStyleScenarios({
         ];
         const names = external ? publicNames : cardNames;
         const name = names[0];
-        if (!name) return { seat: Number(anchor.dataset.seat), count: 0 };
         const rect = (node) => node.getBoundingClientRect().toJSON();
+        const seatInfo = {
+          seat: Number(anchor.dataset.seat),
+          style,
+          face,
+          cause,
+          external,
+          count: names.length,
+          captionCount: publicNames.length,
+          card: rect(host),
+          fullLabel: host.getAttribute("aria-label"),
+          actions: [...anchor.querySelectorAll(".seat-actions button")]
+            .filter((node) => node.getClientRects().length)
+            .map(rect),
+        };
+        if (!name) return { ...seatInfo, faceNames: [], bounds: null };
         const bounds = rect(name);
         let opacity = 1,
           upright = true,
@@ -633,12 +656,7 @@ export async function runPlayerCardStyleScenarios({
         }
         const css = getComputedStyle(name);
         return {
-          seat: Number(anchor.dataset.seat),
-          style,
-          face,
-          cause,
-          external,
-          captionCount: publicNames.length,
+          ...seatInfo,
           faceNames: cardNames.map((node) => ({
             front:
               style === "glass"
@@ -651,7 +669,6 @@ export async function runPlayerCardStyleScenarios({
             inBand: Boolean(node.closest(".printed-player-card__name-band")),
             visible: node.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
           })),
-          count: names.length,
           tag: name.tagName,
           text: name.textContent,
           title: name.title,
@@ -662,7 +679,6 @@ export async function runPlayerCardStyleScenarios({
           upright,
           clipped,
           bounds,
-          card: rect(host),
           anchor: rect(anchor),
           workspace: rect(anchor.closest(".table-workspace")),
           artwork: host.querySelector(".player-role-icon")
@@ -676,10 +692,6 @@ export async function runPlayerCardStyleScenarios({
             (name.scrollWidth <= name.clientWidth ||
               (["hidden", "clip"].includes(css.overflowX) && css.textOverflow === "ellipsis")),
           cardText: host.textContent,
-          fullLabel: host.getAttribute("aria-label"),
-          actions: [...anchor.querySelectorAll(".seat-actions button")]
-            .filter((node) => node.getClientRects().length)
-            .map(rect),
         };
       }),
     );
@@ -697,16 +709,21 @@ export async function runPlayerCardStyleScenarios({
     const viewport = page.viewportSize();
     for (const row of rows) {
       const label = `Caption seat ${row.seat}`;
-      assert.equal(row.count, 1, label);
-      assert.equal(row.tag, "SPAN", label);
+      const nickname = players[row.seat - 1].nickname;
+      assert.ok(row.fullLabel.includes(nickname), "Native host preserves the full player name");
       assertPlayerCardTurnNames({
         ...row,
         hostTurns: 0,
         names: row.faceNames,
         caption: row.external ? { ...row, sibling: row.sibling } : null,
       });
-      assert.equal(row.text, players[row.seat - 1].nickname, label);
-      assert.ok(row.fullLabel.includes(row.text), "Native host preserves the full player name");
+      if (row.style === "glass" && row.cause) {
+        assert.equal(row.count, 0, label);
+        continue;
+      }
+      assert.equal(row.count, 1, label);
+      assert.equal(row.tag, "SPAN", label);
+      assert.equal(row.text, nickname, label);
       if (row.external) {
         assert.equal(row.hidden, "true", "Accessible identity stays on the native host");
         assert.equal(row.title, row.text, "Full long name survives visual ellipsis");
@@ -770,7 +787,7 @@ export async function runPlayerCardStyleScenarios({
       for (const other of rows) {
         if (row !== other || row.external)
           assert.equal(overlap(b, other.card), false, `${label}: artwork clearance ${other.seat}`);
-        if (row !== other)
+        if (row !== other && other.bounds)
           assert.equal(
             overlap(b, other.bounds),
             false,
@@ -1070,7 +1087,7 @@ export async function runPlayerCardStyleScenarios({
         assert.notEqual(piece.transform, "none", "The persistent pieces retain a physical gap");
       }
     }
-    {
+    if (painted.style !== "glass") {
       assert.equal(painted.opacity, 1, "Public identity is not faded with decorative material");
       const identity = caption(seat);
       await expect(identity).toBeVisible();

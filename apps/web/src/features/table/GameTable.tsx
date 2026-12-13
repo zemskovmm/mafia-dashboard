@@ -221,7 +221,6 @@ export const GameTable = ({
           const printedFaceDown =
             printed &&
             (printedPrivacy || departed || (roleDraw !== undefined && visibleRole === undefined));
-          const showNameCaption = printedFaceDown || departed;
           const privateCuesVisible = !privacyHidden && !printedFaceDown;
           // Voters share speaker visuals, not the current-speaker aria semantics.
           const activeEmphasis = !completed && (seat.current || seat.currentVoter);
@@ -319,7 +318,7 @@ export const GameTable = ({
                 playerId={seat.playerId}
                 unknown={roleDraw !== undefined && faceRole === undefined}
               />
-              {!showNameCaption ? (
+              {!departed ? (
                 <span className="seat-name" title={seat.name}>
                   {seat.name}
                 </span>
@@ -543,7 +542,7 @@ export const GameTable = ({
                   {content}
                 </button>
               )}
-              {showNameCaption ? <PlayerCardCaption name={seat.name} /> : null}
+              {printedFaceDown ? <PlayerCardCaption name={seat.name} /> : null}
               {readOnly || renderSeatActions === undefined ? null : (
                 <div className="seat-actions">{renderSeatActions(seat)}</div>
               )}

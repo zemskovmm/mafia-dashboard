@@ -774,7 +774,7 @@ test("player-card dispatch reuses the strict App fixture without replacing provi
   assert.deepEqual(calls, ["glass", "classic", "heritage", "noir", "classic"]);
 });
 
-test("departure paint oracle requires external names and rejects face names, unfaded material, double fades and dimmed public status", async () => {
+test("departure paint requires captions only on printed cards and rejects face names, incorrect fades and dimmed status", async () => {
   const { assertPlayerCardDeparturePaint } = await tsImport(
     "./verify-player-card-styles-ui.mjs",
     import.meta.url,
@@ -792,7 +792,7 @@ test("departure paint oracle requires external names and rejects face names, unf
         fade: opacity,
         opacity: 1,
         cardNames: 0,
-        identity: [{ opacity: 1, visible: true }],
+        identity: style === "glass" ? [] : [{ opacity: 1, visible: true }],
         status: [{ opacity: 1, visible: true }],
         material: [{ opacity }],
         opticalParentOpacity: 1,
@@ -824,18 +824,20 @@ test("departure paint oracle requires external names and rejects face names, unf
       reject((value) => {
         value.status[0].visible = false;
       }, /remains painted/);
-      reject((value) => {
-        value.identity = [];
-      }, /external public identity/i);
+      if (style !== "glass") {
+        reject((value) => {
+          value.identity = [];
+        }, /external public identity/i);
+        reject((value) => {
+          value.identity[0].opacity = opacity;
+        }, /identity\/status/i);
+      }
       reject((value) => {
         value.identity.push({ opacity: 1, visible: true });
       }, /external public identity/i);
       reject((value) => {
         value.cardNames = 1;
       }, /inside card faces/i);
-      reject((value) => {
-        value.identity[0].opacity = opacity;
-      }, /identity\/status/i);
       reject((value) => {
         value.material = [];
       }, /actual paper or optical material/);
@@ -915,7 +917,7 @@ test("printed host ownership oracle preserves real lighting overhang but rejects
   );
 });
 
-test("face-up names use their fronts while down/departed names stay external throughout motion", async () => {
+test("front names stay on the card and only printed backs have captions throughout motion", async () => {
   const { assertPlayerCardTurnNames } = await tsImport(
     "./verify-player-card-styles-ui.mjs",
     import.meta.url,
@@ -987,9 +989,22 @@ test("face-up names use their fronts while down/departed names stay external thr
         /name band/,
       );
     for (const cause of ["mafia", "vote", "discipline", "unknown"]) {
+      if (style === "glass") {
+        const departed = { ...front, face: null, cause, names: [] };
+        assert.doesNotThrow(() => assertPlayerCardTurnNames(departed));
+        assert.throws(
+          () => assertPlayerCardTurnNames({ ...departed, captionCount: 1 }),
+          /caption/i,
+        );
+        assert.throws(
+          () => assertPlayerCardTurnNames({ ...departed, names: [frontName] }),
+          /name/i,
+        );
+        continue;
+      }
       const down = {
         ...front,
-        face: style === "glass" && cause === "unknown" ? "front" : "back",
+        face: "back",
         cause,
         captionCount: 1,
         names: [],
@@ -1114,7 +1129,7 @@ test("name geometry retains original front positions without relaxing caption, n
       }),
     )();
   for (const style of ["glass", "classic", "heritage", "noir"]) {
-    for (const external of [false, true]) {
+    for (const external of style === "glass" ? [false] : [false, true]) {
       const rows = rowsFor(style, external);
       await check(rows);
       for (const [mutate, message] of [
@@ -1150,6 +1165,14 @@ test("name geometry retains original front positions without relaxing caption, n
     if (style === "glass") rows[0].artwork.bottom = rows[0].bounds.bottom;
     else rows[0].band.top = rows[0].card.top + 10;
     await assert.rejects(check(rows), /Glass name below artwork|original middle\/lower name band/);
+    if (style === "glass") {
+      const departed = rowsFor(style);
+      Object.assign(departed[0], { cause: "vote", count: 0, faceNames: [], bounds: null });
+      await check(departed);
+      departed[0].captionCount = 1;
+      await assert.rejects(check(departed), /caption/i);
+      continue;
+    }
     const down = rowsFor(style, true);
     down[0].bounds = rect(down[0].card.left, down[0].card.top + 50, 100, 16);
     await assert.rejects(check(down), /below card/);
@@ -1490,7 +1513,7 @@ test("player-captions and reverse-completion keep face names, prompt down captio
   const names = functions.get("captions"),
     placement = functions.get("roleLayout"),
     completed = functions.get("completedCards");
-  assert.match(names, /style === "glass" \? Boolean\(cause\) : face === "back"/);
+  assert.match(names, /style !== "glass" && face === "back"/);
   assert.match(names, /external \? publicNames : cardNames/);
   assert.match(names, /assertPlayerCardTurnNames\(/);
   assert.match(placement, /current\.querySelector\("\.printed-player-card__name"\)/);
