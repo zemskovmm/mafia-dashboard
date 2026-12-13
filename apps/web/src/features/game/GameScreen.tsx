@@ -7,6 +7,7 @@ import {
   completeCurrentTurn,
   getActiveNominations,
   getCurrentTurnDuration,
+  getCurrentTurnSeat,
   isVotingRequired,
   issueFoul,
   isNightCheckEligible,
@@ -171,7 +172,7 @@ export const GameScreen = ({
   clubLogo = null,
   clubName,
 }: GameScreenProps) => {
-  const { t, formatList } = useMessages(gameMessages);
+  const { t } = useMessages(gameMessages);
   const boardRef = useRef<HTMLElement>(null);
   const displayName = usePlayerDisplayName();
   const opening = [
@@ -186,9 +187,10 @@ export const GameScreen = ({
   const [ruleRequest, setRuleRequest] = useState<{ game: GameState; rule: RuleReferenceId } | null>(
     null,
   );
-  const currentSeat = game.turnOrder[game.currentTurnIndex];
+  const currentSeat = getCurrentTurnSeat(game);
   const currentPlayer = game.players.find(
-    ({ seat, status }) => seat === currentSeat && status === "active",
+    ({ seat, status }) =>
+      seat === currentSeat && (game.phase === "goodbye-speech" || status === "active"),
   );
   const isLastDayTurn = game.phase === "day" && game.currentTurnIndex === game.turnOrder.length - 1;
   const votingRequired =
@@ -363,16 +365,11 @@ export const GameScreen = ({
       );
     }
     if (game.phase === "goodbye-speech") {
-      const names = formatList(
-        (game.goodbyeSeats ?? []).map((seat) => {
-          const player = game.players.find((candidate) => candidate.seat === seat);
-          return player === undefined ? t("utility.seat", { seat }) : displayName(player);
-        }),
-      );
       return (
         <div className="table-check-center">
           <span className="table-prompt">{t("game.finalWords")}</span>
-          <strong>{names || t("game.finalWords")}</strong>
+          <strong>{currentPlayer ? displayName(currentPlayer) : t("game.finalWords")}</strong>
+          {currentPlayer ? <small>{t("game.normalSpeech")}</small> : null}
         </div>
       );
     }
@@ -453,6 +450,13 @@ export const GameScreen = ({
       );
     }
     if (game.phase === "goodbye-speech") {
+      if ((game.goodbyeSeats?.length ?? 0) > 1) {
+        return (
+          <button type="button" onClick={finishTurn}>
+            {t("game.nextPlayer")}
+          </button>
+        );
+      }
       return (
         <button
           type="button"
@@ -775,7 +779,7 @@ export const GameScreen = ({
                       inactive:
                         game.phase === "car-crash" && !game.carCrashSeats?.includes(player.seat),
                       votingHighlight:
-                        game.phase === "goodbye-speech" && game.goodbyeSeats?.[0] === player.seat,
+                        game.phase === "goodbye-speech" && currentSeat === player.seat,
                       current:
                         player.seat === currentPlayer?.seat &&
                         player.status === "active" &&

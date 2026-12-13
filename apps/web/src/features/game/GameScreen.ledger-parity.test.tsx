@@ -319,6 +319,27 @@ describe.each(views)("%s host-controller parity", (view) => {
     expect(h.game()).toMatchObject({ phase: "goodbye-speech", goodbyeSeats: [2] });
   });
 
+  it("gives each car-crash nominee a separate goodbye before offering night", () => {
+    const h = mount(collective(), view);
+    for (const voter of [1, 2, 3, 4, 5, 6])
+      click(`Vote as Player ${voter} to eliminate all car-crash players`);
+    click("Resolve car crash");
+    click("Continue");
+    expect(h.game()).toMatchObject({ phase: "goodbye-speech", goodbyeSeats: [2, 3] });
+    expect(screen.getByText("Final words").nextElementSibling).toHaveTextContent(/^Player 2$/);
+    expect(screen.getByText("60-second speech")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Begin night" })).not.toBeInTheDocument();
+    click("Next player");
+    expect(h.accepted).toHaveBeenLastCalledWith({ type: "turn.completed", payload: { seat: 2 } });
+    switchView(otherView(view));
+    expect(h.game()).toMatchObject({ phase: "goodbye-speech", goodbyeSeats: [3] });
+    expect(screen.getByText("Final words").nextElementSibling).toHaveTextContent(/^Player 3$/);
+    expect(screen.getByText("60-second speech")).toBeInTheDocument();
+    click("Begin night");
+    expect(h.game().phase).toBe("night-mafia");
+    expect(h.game().goodbyeSeats).toBeUndefined();
+  });
+
   it("preserves a partial collective draft both ways, continues and corrects it before explicit completion", () => {
     const initial = collective();
     expect(initial.phase).toBe("car-crash-decision");

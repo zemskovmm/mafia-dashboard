@@ -41,15 +41,20 @@ describe("accepted player exit transitions", () => {
     },
   );
 
-  it("waits for the entire ordinary goodbye list", () => {
+  it("releases only the player who just finished their goodbye", () => {
     const before = day();
     const seats = citizens(before).slice(0, 2);
     const goodbye = domain.completeEliminations(before, seats);
     expect(goodbye.phase).toBe("goodbye-speech");
     expect(playerExitSeats(before, goodbye)).toEqual([]);
     expect(pendingGoodbyeSeats(goodbye)).toEqual(seats);
-    const night = domain.completeGoodbyeSpeech(goodbye);
+    const second = domain.completeGoodbyeSpeech(goodbye);
+    expect(playerExitSeats(goodbye, second)).toEqual([seats[0]]);
+    expect(pendingGoodbyeSeats(second)).toEqual([seats[1]]);
+    expect(playerExitSeats(second, { ...second })).toEqual([]);
+    const night = domain.completeGoodbyeSpeech(second);
     expect(night.phase).toBe("night-mafia");
+    expect(playerExitSeats(second, night)).toEqual([seats[1]]);
     expect(playerExitSeats(goodbye, night)).toEqual(seats);
     expect(playerExitSeats(night, { ...night })).toEqual([]);
     const replaced = {
@@ -66,10 +71,9 @@ describe("accepted player exit transitions", () => {
     const goodbye = domain.completeEliminations(before, [muted!, speaking!]);
     expect(playerExitSeats(before, goodbye)).toEqual([]);
     expect(pendingGoodbyeSeats(goodbye)).toEqual([muted, speaking]);
-    expect(playerExitSeats(goodbye, domain.completeGoodbyeSpeech(goodbye))).toEqual([
-      muted,
-      speaking,
-    ]);
+    const second = domain.completeGoodbyeSpeech(goodbye);
+    expect(playerExitSeats(goodbye, second)).toEqual([muted]);
+    expect(playerExitSeats(second, domain.completeGoodbyeSpeech(second))).toEqual([speaking]);
   });
 
   it("keeps private night results still, then animates goodbye into day", () => {
@@ -94,7 +98,8 @@ describe("accepted player exit transitions", () => {
     const initial = day();
     const reds = citizens(initial);
     const goodbye = domain.completeEliminations(initial, reds.slice(0, 3));
-    const night = domain.completeGoodbyeSpeech(goodbye);
+    let night = goodbye;
+    while (night.phase === "goodbye-speech") night = domain.completeGoodbyeSpeech(night);
     const result = domain.resolveMafiaShots(
       domain.toggleAllMafiaShotsForTarget(night, reds[3]!),
     ).game;
@@ -130,9 +135,8 @@ describe("accepted player exit transitions", () => {
     const reds = citizens(initial);
     const shot = reds[2]!;
     const removed = reds[3]!;
-    const night = domain.completeGoodbyeSpeech(
-      domain.completeEliminations(initial, reds.slice(0, 2)),
-    );
+    let night = domain.completeEliminations(initial, reds.slice(0, 2));
+    while (night.phase === "goodbye-speech") night = domain.completeGoodbyeSpeech(night);
     const result = domain.resolveMafiaShots(domain.toggleAllMafiaShotsForTarget(night, shot)).game;
     const applied = domain.completeMafiaShots(result);
     expect(applied.phase).toBe("night-don");

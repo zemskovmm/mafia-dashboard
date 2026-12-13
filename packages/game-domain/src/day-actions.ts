@@ -10,11 +10,13 @@ import {
   requireFederationBallot,
 } from "./federation-actions.js";
 import { evaluateVictory, markPlayerInactive } from "./game.js";
-import { beginNight } from "./night-actions.js";
+import { beginNight, completeGoodbyeSpeech } from "./night-actions.js";
 import { transitionToNight } from "./night-transition.js";
 import type { CarCrashVoteResult, GameState, VoteResult } from "./types.js";
+export const getCurrentTurnSeat = (game: GameState): number | undefined =>
+  game.phase === "goodbye-speech" ? game.goodbyeSeats?.[0] : game.turnOrder[game.currentTurnIndex];
 const currentSpeakerSeat = (game: GameState): number => {
-  const seat = game.turnOrder[game.currentTurnIndex];
+  const seat = getCurrentTurnSeat(game);
   if (seat === undefined) {
     throw new Error("There is no current speaker");
   }
@@ -228,6 +230,7 @@ export const issueFoul = (
   return fouls >= 4 ? redCard(updated, seat, removalObservation) : updated;
 };
 export const completeCurrentTurn = (game: GameState): GameState => {
+  if (game.phase === "goodbye-speech") return completeGoodbyeSpeech(game);
   if (game.phase === "car-crash") {
     const nextIndex = game.currentTurnIndex + 1;
     return nextIndex >= game.turnOrder.length

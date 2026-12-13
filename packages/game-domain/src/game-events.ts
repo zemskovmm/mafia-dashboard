@@ -36,6 +36,7 @@ import {
   beginSkippedCarCrashDecision,
   completeCarCrashResult,
   completeEliminations,
+  getCurrentTurnSeat,
   issueFoul,
   nominate,
   setNominationSelection,
@@ -1883,7 +1884,7 @@ const applyValidatedGameEvent = (game: GameState, event: CanonicalGameEventDraft
     case "phase.changed":
       return applyPhaseChange(game, event.payload.to);
     case "turn.completed": {
-      const currentSeat = game.turnOrder[game.currentTurnIndex];
+      const currentSeat = getCurrentTurnSeat(game);
       if (currentSeat !== event.payload.seat) {
         throw new Error(`Turn event expected seat ${currentSeat ?? "none"}`);
       }

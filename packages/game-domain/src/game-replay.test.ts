@@ -30,6 +30,7 @@ import {
 } from "./setup.js";
 import {
   beginNight,
+  completeGoodbyeSpeech,
   completeMafiaShots,
   completeNight,
   resolveMafiaShots,
@@ -1125,7 +1126,7 @@ describe("canonical game replay", () => {
       /state hash mismatch/i,
     );
   });
-  it("replays new car-crash ballots through a review phase before elimination", () => {
+  it("replays a reviewed car-crash elimination with one goodbye per nominee before night", () => {
     const decision: GameState = {
       ...dayOne(),
       phase: "car-crash-decision",
@@ -1150,7 +1151,30 @@ describe("canonical game replay", () => {
       payload: { to: "goodbye-speech" },
     });
     expect(continued.players.find(({ seat }) => seat === 4)?.status).toBe("eliminated");
-    expect(continued.phase).toBe("goodbye-speech");
+    expect(continued).toMatchObject({ phase: "goodbye-speech", goodbyeSeats: [4, 6] });
+    const second = completeGoodbyeSpeech(continued);
+    expect(second).toMatchObject({
+      phase: "goodbye-speech",
+      goodbyeSeats: [6],
+      goodbyeNext: "night",
+    });
+    expect(completeGoodbyeSpeech(second).phase).toBe("night-mafia");
+
+    const root = entry(continued, 1, { type: "game.checkpointed", payload: {} });
+    const handoff = entry(root.after, 2, { type: "turn.completed", payload: { seat: 4 } });
+    const prefix = [root.entry, handoff.entry];
+    expect(replayGameLog(baseline(continued), prefix).game).toEqual(second);
+    expect(() => applyGameEvent(second, { type: "turn.completed", payload: { seat: 4 } })).toThrow(
+      /expected seat 6/,
+    );
+    const night = entry(second, 3, { type: "phase.changed", payload: { to: "night-mafia" } });
+    expect(replayGameLog(baseline(continued), [...prefix, night.entry]).game).toEqual(
+      completeGoodbyeSpeech(second),
+    );
+
+    // Older records went straight to night from the full list, with no intermediate turn.
+    const original = { ...night.entry, parentEventId: root.entry.id };
+    expect(replayGameLog(baseline(continued), [root.entry, original]).game).toEqual(night.after);
   });
   it("supports independent append-only branches from one parent", () => {
     const initial = dayOne();

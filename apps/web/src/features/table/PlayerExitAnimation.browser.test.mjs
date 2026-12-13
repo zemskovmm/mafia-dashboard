@@ -78,7 +78,8 @@ const built = await build({
             let next=kind==='goodbye' ? domain.completeEliminations(initial,seats.slice(0,2)) : kind==='finished' ? domain.completeEliminations(initial,seats.slice(0,4)) : kind==='night' ? domain.beginNight(initial) : initial;
             // Unknown-cause baselines stay in active play: completed games reveal all fronts.
             if(kind==='unknown') {
-              next=domain.completeGoodbyeSpeech(domain.completeEliminations(initial,seats.slice(0,2)));
+              next=domain.completeEliminations(initial,seats.slice(0,2));
+              while(next.phase==='goodbye-speech') next=domain.completeGoodbyeSpeech(next);
               next=domain.completeMafiaShots(domain.resolveMafiaShots(next).game);
               next=domain.skipDonCheck(next);
               next=domain.skipSheriffCheck(next);
@@ -90,7 +91,12 @@ const built = await build({
           announce(){accept({type:'discipline.removals-announced',payload:{seats:[victim]}});},
           foul(){const next=domain.issueFoul(game,victim),p=next.players.find(p=>p.seat===victim);accept({type:'foul.issued',payload:{seat:victim,foulNumber:p.fouls,redCarded:p.status==='red-carded',phase:game.phase,currentTurnIndex:game.currentTurnIndex}});},
           resolveShot(){const resolved=domain.resolveMafiaShots(domain.toggleAllMafiaShotsForTarget(game,victim));accept({type:'mafia.shots-resolved',payload:{shots:resolved.secretShots,result:resolved.result}});},
-          advance(){const next=game.phase.startsWith('night-mafia')?domain.completeMafiaShots(game):game.phase==='night-don'?domain.skipDonCheck(game):game.phase==='night-sheriff'?domain.skipSheriffCheck(game):game.phase==='goodbye-speech'?domain.completeGoodbyeSpeech(game):domain.completeNight(game);accept({type:game.phase==='night-don'?'don.check-skipped':game.phase==='night-sheriff'?'sheriff.check-skipped':'phase.changed',payload:game.phase==='night-don'||game.phase==='night-sheriff'?{}:{to:next.phase}});},
+          advance(){
+            if(game.phase==='goodbye-speech' && game.goodbyeSeats.length>1)
+              return accept({type:'turn.completed',payload:{seat:game.goodbyeSeats[0]}});
+            const next=game.phase.startsWith('night-mafia')?domain.completeMafiaShots(game):game.phase==='night-don'?domain.skipDonCheck(game):game.phase==='night-sheriff'?domain.skipSheriffCheck(game):game.phase==='goodbye-speech'?domain.completeGoodbyeSpeech(game):domain.completeNight(game);
+            accept({type:game.phase==='night-don'?'don.check-skipped':game.phase==='night-sheriff'?'sheriff.check-skipped':'phase.changed',payload:game.phase==='night-don'||game.phase==='night-sheriff'?{}:{to:next.phase}});
+          },
           terminal(){setGame(g=>domain.completeEliminations(g,g.players.filter(p=>p.role==='citizen'&&p.status==='active').slice(0,4).map(p=>p.seat)));},
           correction(){setGeneration(g=>g+1);setSnapshot({game:day(),frames:[]});},
         };
@@ -219,7 +225,7 @@ const sample = async (page, fraction) => {
 };
 const begin = async (page) => {
   await page.evaluate(() => window.exitFixture.load("goodbye"));
-  await page.getByRole("button", { name: "Begin night", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Next player", exact: true }).waitFor();
   const victim = await page.evaluate(() => window.exitFixture.victim);
   assert.equal(
     await page.locator(`${cardSelector(victim)} .deceased-cross`).count(),
@@ -227,6 +233,9 @@ const begin = async (page) => {
     "No crossed final face before goodbye finishes",
   );
   assert.equal(await page.locator(".seat-anchor [data-player-exit]").count(), 0);
+  await page.getByRole("button", { name: "Next player", exact: true }).click();
+  await page.locator(`${cardSelector(victim)}[data-player-exit]`).waitFor();
+  assert.equal(await page.locator(".seat-anchor [data-player-exit]").count(), 1);
   await page.getByRole("button", { name: "Begin night", exact: true }).click();
   await page.locator(`${cardSelector(victim)}[data-player-exit]`).waitFor();
   return victim;
@@ -463,6 +472,7 @@ for (const [name, engine, launch] of [
           "Disabling motion cancels active flips",
         );
         await page.evaluate(() => window.exitFixture.load("goodbye"));
+        await page.getByRole("button", { name: "Next player", exact: true }).click();
         await page.getByRole("button", { name: "Begin night", exact: true }).click();
         assert.equal(
           await page.locator(".seat-anchor [data-player-exit]").count(),
@@ -571,6 +581,7 @@ for (const [name, engine, launch] of [
         assert.equal(await page.locator(".seat-anchor [data-player-exit]").count(), 0);
         await page.emulateMedia({ reducedMotion: "reduce" });
         await page.evaluate(() => window.exitFixture.load("goodbye"));
+        await page.getByRole("button", { name: "Next player", exact: true }).click();
         await page.getByRole("button", { name: "Begin night", exact: true }).click();
         assert.equal(await page.locator(".seat-anchor [data-player-exit]").count(), 0);
         assert.equal(

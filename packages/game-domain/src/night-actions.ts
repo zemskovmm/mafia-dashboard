@@ -439,6 +439,8 @@ export const completeGoodbyeSpeech = (game: GameState): GameState => {
       dayNotice: undefined,
     };
   }
+  if (game.goodbyeSeats && game.goodbyeSeats.length > 1)
+    return { ...game, goodbyeSeats: game.goodbyeSeats.slice(1) };
   if (game.goodbyeNext !== "day") return beginNight(game);
   return {
     ...game,

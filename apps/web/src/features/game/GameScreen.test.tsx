@@ -1074,13 +1074,17 @@ describe("GameScreen", () => {
 
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByRole("heading", { name: "Goodbye speech" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Seat 4: Player 4" })).toHaveClass(
-      "status-eliminated",
-    );
-    expect(screen.getByRole("button", { name: "Seat 6: Player 6" })).toHaveClass(
-      "status-eliminated",
-    );
+    const first = screen.getByRole("button", { name: "Seat 4: Player 4" });
+    const second = screen.getByRole("button", { name: "Seat 6: Player 6" });
+    expect(first).toHaveClass("status-eliminated", "is-voting-highlight");
+    expect(second).toHaveClass("status-eliminated");
+    expect(second).not.toHaveClass("is-voting-highlight");
     expect(screen.getAllByTitle("Swipe down to issue a foul")).toHaveLength(8);
+    await user.click(screen.getByRole("button", { name: "Next player" }));
+    expect(first).not.toHaveClass("is-voting-highlight");
+    expect(second).toHaveClass("is-voting-highlight");
+    await user.click(screen.getByRole("button", { name: "Begin night" }));
+    expect(screen.getByRole("heading", { name: "Mafia shots" })).toBeInTheDocument();
   });
 
   it("does not present an inactive restored current speaker as the active turn", () => {

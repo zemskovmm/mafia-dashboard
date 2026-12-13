@@ -47,14 +47,15 @@ export const playerExitSeats = (previous: GameState, next: GameState): readonly 
     )
       seats.add(player.seat);
   }
-  // Completion or a decided game releases the whole list. Nonterminal sanctions do not.
+  // A handoff releases only the speaker who finished, not the remaining queue.
   if (
     previous.phase === "goodbye-speech" &&
     (next.phase === "finished" ||
-      (disciplinary.length === 0 && ["day", "night-mafia"].includes(next.phase)))
+      (disciplinary.length === 0 && ["goodbye-speech", "day", "night-mafia"].includes(next.phase)))
   ) {
     for (const seat of previous.goodbyeSeats ?? []) {
-      if (samePlayer(seat)?.after.status === "eliminated") seats.add(seat);
+      if (!waiting.includes(seat) && samePlayer(seat)?.after.status === "eliminated")
+        seats.add(seat);
     }
   }
   // A private kill may already be applied when another exclusion makes the outcome public.

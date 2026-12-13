@@ -212,13 +212,15 @@ async function beginVote(page, animated = true) {
       .count(),
     0,
   );
+  await page.getByRole("button", { name: "Next player", exact: true }).click();
+  assert.equal(await page.locator(activeSelector).count(), animated ? 1 : 0);
   await page.getByRole("button", { name: "Begin night", exact: true }).click();
   await page.locator(`${cardSelector(victim)}[data-departure-cause="vote"]`).waitFor();
   if (animated) await page.locator(`${cardSelector(victim)}[data-player-exit]`).waitFor();
   assert.equal(
     await page.locator(activeSelector).count(),
     animated ? 2 : 0,
-    "Both publicly released victims join the same transition",
+    "Quick consecutive goodbyes keep both departures visible",
   );
   assert.equal(
     await page.locator(cardSelector(victim)).getAttribute("data-departure-cause"),
