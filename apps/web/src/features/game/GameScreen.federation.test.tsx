@@ -1156,6 +1156,7 @@ describe("federation GameScreen table shortcuts", () => {
     expect(screen.getByRole("button", { name: "Skip Don check" })).toBeDisabled();
     const target = initial.players.find((p) => p.seat !== owner.seat)!;
     await user.click(screen.getByRole("button", { name: "Don check Player " + target.seat }));
+    await user.click(screen.getByRole("button", { name: "Don check" }));
     await user.click(screen.getByRole("button", { name: "Proceed to Sheriff check" }));
     await user.click(screen.getByRole("button", { name: "Skip Sheriff check" }));
     expect(changed.mock.lastCall?.[0].disciplinaryRemovals[0]).toMatchObject({

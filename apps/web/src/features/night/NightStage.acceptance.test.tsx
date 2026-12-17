@@ -141,6 +141,8 @@ const envelope = (): CurrentGameSessionEnvelope =>
   JSON.parse(window.localStorage.getItem(gameSessionStorageKey)!);
 const current = () => envelope().current!.state;
 const game = () => current().game as GameState;
+const sidebarActions = () =>
+  document.querySelectorAll(".live-side-panel .phase-action-row > button");
 const renderWorkspace = (locale: "en" | "ru" = "en") =>
   render(
     <I18nProvider locale={locale}>
@@ -225,7 +227,7 @@ describe("App physical-count acceptance and recovery", () => {
     ).toEqual(["Original", "Shooter strip", "Card focus"]);
     await user.selectOptions(layout, "strip");
     expect(document.querySelectorAll(".seat-actions .shooter-button")).toHaveLength(0);
-    expect(document.querySelectorAll(".table-advance button")).toHaveLength(3);
+    expect(sidebarActions()).toHaveLength(3);
     expect(current()).toEqual(before);
     expect(api.saveGameSessionOperation).not.toHaveBeenCalled();
     first.unmount();
@@ -245,7 +247,13 @@ describe("App physical-count acceptance and recovery", () => {
     expect(reset).toBeDisabled();
     const mode = button("Observed multiple shooting");
     const evaluate = button("Evaluate Mafia shots");
-    const actions = document.querySelectorAll(".table-advance button");
+    const strip = screen.getByRole("group", { name: "Shooter strip" });
+    const row = document.querySelector(".live-side-panel .phase-action-row");
+    expect(strip.closest(".live-side-panel")).not.toBeNull();
+    expect(strip.nextElementSibling).toBe(row);
+    expect(document.querySelector(".round-table .shooter-strip")).toBeNull();
+    const actions = sidebarActions();
+    expect(actions).toHaveLength(3);
     expect(actions[0]).toBe(reset);
     expect(actions[1]).toBe(mode);
     expect(actions[2]).toBe(evaluate);
@@ -282,11 +290,14 @@ describe("App physical-count acceptance and recovery", () => {
     const button = (name: string) => screen.getByRole("button", { name });
     const card = (seat: number) => button(`Choose shooters for Player ${seat}`);
     await screen.findByRole("button", { name: "Observed multiple shooting" });
-    expect(document.querySelectorAll(".table-advance button")).toHaveLength(2);
+    expect(sidebarActions()).toHaveLength(2);
     expect(document.querySelectorAll(".shooter-button")).toHaveLength(0);
     await user.click(card(2));
     expect(game().shotAssignments).toEqual({});
-    expect(document.querySelectorAll(".shooter-button")).toHaveLength(3);
+    const table = document.querySelector(".round-table")!;
+    expect(table.querySelectorAll(".focus-choices .shooter-button")).toHaveLength(3);
+    expect(table.getAttribute("style")).toContain("--focus-angle");
+    expect(document.querySelector(".live-side-panel .focus-choices")).toBeNull();
     await user.click(button("Assign all Mafia shots to Player 2"));
     await user.click(card(2));
     expect(document.querySelectorAll(".shooter-button")).toHaveLength(0);
@@ -304,7 +315,7 @@ describe("App physical-count acceptance and recovery", () => {
     await user.click(card(3));
     await user.click(card(6));
     expect(button("Record observed shots by all Mafia at Player 6")).toBeVisible();
-    await user.click(document.querySelector(".round-table")!);
+    await user.click(table);
     expect(document.querySelector(".focus-choices")).toBeNull();
     expect(current()).toEqual(saved);
     await user.click(button("Open Manage menu"));
@@ -318,8 +329,15 @@ describe("App physical-count acceptance and recovery", () => {
     expect(button("Observed multiple shooting")).toHaveAttribute("aria-pressed", "true");
     expect(button("Record observed shots by all Mafia at Player 4")).toHaveTextContent("+1");
     expect(current()).toEqual(saved);
+    expect(button("Observed multiple shooting")).toHaveTextContent(/^$/);
     await user.click(button("Ledger"));
-    expect(button("Observed multiple shooting")).toHaveTextContent("Observed multiple shooting");
+    const observe = button("Observed multiple shooting");
+    expect(observe).toHaveAttribute("aria-pressed", "true");
+    expect(observe).toHaveTextContent("Observed multiple shooting");
+    expect(button("Evaluate Mafia shots")).toHaveTextContent("Evaluate Mafia shots");
+    expect(observe.closest(".live-side-panel .phase-action-row")).not.toBeNull();
+    expect(observe.nextElementSibling).toBe(button("Evaluate Mafia shots"));
+    expect(document.querySelector(".shooter-strip")).toBeNull();
     expect(screen.queryByRole("button", { name: "Reset shot assignments" })).toBeNull();
     expect(current()).toEqual(saved);
   });
@@ -343,6 +361,10 @@ describe("App physical-count acceptance and recovery", () => {
       expect(current().events).toHaveLength(1);
       const toggleLabel =
         locale === "en" ? "Observed multiple shooting" : "Зафиксирована многократная стрельба";
+      expect(sidebarActions()).toHaveLength(2);
+      const table = document.querySelector(".round-table")!;
+      expect(table.querySelectorAll(".seat-actions .shooter-button")).toHaveLength(30);
+      expect(table.querySelector(".phase-action-row")).toBeNull();
       await user.click(screen.getByRole("button", { name: toggleLabel }));
       expect(screen.queryByRole("dialog")).toBeNull();
       expect(current().events).toHaveLength(1);
@@ -472,6 +494,41 @@ describe("App physical-count acceptance and recovery", () => {
     expect(getErrorConsoleSnapshot()).toEqual([]);
   });
 
+  it("keeps a check target local across Table and Ledger until confirmation", async () => {
+    const user = userEvent.setup();
+    const initial = applyGameEvent(resolveMafiaShots(initialNight()).game, {
+      type: "phase.changed",
+      payload: { to: "night-don" },
+    });
+    seed(initial);
+    renderWorkspace();
+    const button = (name: string) => screen.getByRole("button", { name });
+    await screen.findByRole("button", { name: "Saved to server · tap to check connection" });
+    const before = current();
+    api.saveGameSessionOperation.mockClear();
+    await user.click(button("Don check Player 1"));
+    expect(button("Don check").closest(".live-side-panel")).not.toBeNull();
+    expect(button("Don check")).toBeEnabled();
+    await user.click(button("Ledger"));
+    expect(button("Don check Player 1")).toHaveAttribute("aria-pressed", "true");
+    expect(button("Don check").closest(".live-side-panel")).not.toBeNull();
+    expect(current()).toEqual(before);
+    expect(api.saveGameSessionOperation).not.toHaveBeenCalled();
+    await user.click(button("Don check"));
+    expect(current().events.at(-1)).toMatchObject({
+      type: "don.checked",
+      payload: { targetSeat: 1, match: true },
+    });
+    expect(game().checkResult).toMatchObject({ targetSeat: 1, match: true, secret: true });
+    expect(hashGameState(replayGameLog(current().initialGame!, current().events).game)).toBe(
+      hashGameState(game()),
+    );
+    await user.click(button("Undo last action"));
+    expect(button("Don check Player 1")).toHaveAttribute("aria-pressed", "false");
+    expect(button("Don check")).toBeDisabled();
+    expect(game().checkResult).toBeUndefined();
+  });
+
   it("persists a later-night deceased Don/Sheriff opening through App, replay, reload and Undo", async () => {
     const user = userEvent.setup();
     const initial = priorDeathsNightResult();
@@ -548,6 +605,14 @@ describe("App physical-count acceptance and recovery", () => {
             );
       seed(initial);
       const view = renderWorkspace();
+      if (route === "removal") {
+        const prompt = await screen.findByText("Sheriff check pending");
+        expect(screen.getByRole("heading", { name: "Sheriff check" })).toBeVisible();
+        expect(prompt.closest('[role="status"]')).not.toBeNull();
+        const center = prompt.closest(".table-center");
+        expect(center).not.toHaveTextContent("Night complete");
+        expect(center).not.toHaveTextContent("Mafia missed");
+      }
       await user.click(
         await screen.findByRole("button", {
           name: route === "skip" ? "Skip Don check" : "Proceed to Sheriff check",
@@ -590,7 +655,7 @@ describe("App physical-count acceptance and recovery", () => {
     };
     seed(initial);
     const view = renderWorkspace();
-    await user.click(await screen.findByRole("button", { name: "Resolve car crash" }));
+    await user.click(await screen.findByRole("button", { name: "Finish voting" }));
     expect(game()).toMatchObject({
       phase: "car-crash-result",
       carCrashVotes: {},
@@ -609,7 +674,7 @@ describe("App physical-count acceptance and recovery", () => {
     expect(game().phase).toBe("car-crash-decision");
     expect(game().carCrashVotes).toEqual({});
     expect(game().carCrashResult).toBeUndefined();
-    await user.click(screen.getByRole("button", { name: "Resolve car crash" }));
+    await user.click(screen.getByRole("button", { name: "Finish voting" }));
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(game().phase).toBe("night-mafia");
     expect(game().players.every((p) => p.status === "active")).toBe(true);

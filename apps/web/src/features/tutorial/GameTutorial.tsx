@@ -218,7 +218,7 @@ export const GameTutorial = ({
         // Read it when manually opening; never toggle it to illustrate a slide.
         const observing =
           scope
-            ?.querySelector(".federation-shooting-observation button")
+            ?.querySelector("button.federation-shooting-observation")
             ?.getAttribute("aria-pressed") === "true";
         const body = {
           original: observing ? "observationBody" : "shotsBody",
@@ -235,7 +235,7 @@ export const GameTutorial = ({
           slide(
             "observationToggleTitle",
             "observationToggleBody",
-            ".federation-shooting-observation button",
+            "button.federation-shooting-observation",
             "exampleObservation",
           ),
           slide("evaluateTitle", "evaluateBody", ".evaluate-mafia-shots"),

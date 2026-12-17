@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   advanceOpeningPhase,
   completeEliminations,
@@ -8,10 +7,12 @@ import {
   getActiveNominations,
   getCurrentTurnDuration,
   getCurrentTurnSeat,
+  getNightCheckWindowsToOpen,
   isVotingRequired,
   issueFoul,
   isNightCheckEligible,
   isTerminalGamePhase,
+  prepareBestMove,
   setNominationSelection,
 } from "@mafia/game-domain";
 import type { CanonicalGameEventDraft, GameState, ReplayFrame } from "@mafia/game-domain";
@@ -136,7 +137,9 @@ const phaseTitle = (game: GameState, t: GameTranslator): string => {
     case "night-sheriff-result":
       return t("night.sheriffCheck");
     case "night-resolution":
-      return t("game.nightComplete");
+      return getNightCheckWindowsToOpen(game).includes("sheriff")
+        ? t("night.sheriffCheck")
+        : t("game.nightComplete");
     case "finished":
       return game.winner === "red" ? t("game.citizensWon") : t("game.mafiaWon");
     case "draw":
@@ -146,8 +149,17 @@ const phaseTitle = (game: GameState, t: GameTranslator): string => {
   }
 };
 
+const liveStage = (game: GameState) =>
+  game.phase === "night-resolution" &&
+  !game.disciplinaryRemovals?.some((r) => r.departure === "pending" || r.checkCompletionPending) &&
+  getNightCheckWindowsToOpen(game).length === 0
+    ? prepareBestMove(game)
+    : game;
+
+const enterBestMove = { type: "phase.changed", payload: { to: "best-move" } } as const;
+
 export const GameScreen = ({
-  game,
+  game: sourceGame,
   mafiaNightEntryId,
   hostView = "table",
   shootingLayout = "original",
@@ -160,7 +172,7 @@ export const GameScreen = ({
   hostName,
   onGameChange,
   onEvent,
-  onAcceptedEvent,
+  onAcceptedEvent: accept,
   mode = "live",
   showTutorialHelp = true,
   previewSequence,
@@ -175,6 +187,20 @@ export const GameScreen = ({
   clubLogo = null,
   clubName,
 }: GameScreenProps) => {
+  // Restore/Undo can land on the intermediate frame. Show the next legal selection
+  // immediately, but never append a history entry just because the board rendered.
+  const game = useMemo(
+    () => (mode === "live" ? liveStage(sourceGame) : sourceGame),
+    [mode, sourceGame],
+  );
+  const onAcceptedEvent = accept
+    ? (draft: CanonicalGameEventDraft) => {
+        if (game.phase !== sourceGame.phase && accept(enterBestMove)?.phase !== "best-move") return;
+        const next = accept(draft);
+        // Keep both canonical transitions, including the last private readback/skip.
+        return next && liveStage(next).phase !== next.phase ? accept(enterBestMove) : next;
+      }
+    : undefined;
   const { t } = useMessages(gameMessages);
   const boardRef = useRef<HTMLElement>(null);
   const displayName = usePlayerDisplayName();
@@ -523,8 +549,6 @@ export const GameScreen = ({
   const completed = isTerminalGamePhase(game.phase);
   const effectivePrivacyHidden = privacyHidden && tableCycle === "day" && !completed;
   const ledgerScroll = useRef({ left: -1, top: 0 });
-  // Change only the DOM placement; the existing controller still owns this action.
-  const timerAdvanceTarget = game.phase === "day" && mode === "live" ? phaseControlsTarget : null;
   const ledger = useMemo(
     () =>
       hostView === "ledger"
@@ -811,22 +835,13 @@ export const GameScreen = ({
                     onSeatClick={(seat) => {
                       if (game.phase === "day") toggleNomination(seat);
                     }}
-                    center={timerAdvanceTarget === null ? tableCenter : false}
-                    advance={timerAdvanceTarget === null ? tableAdvance : false}
+                    center={tableCenter}
+                    advance={tableAdvance}
                   />
                 )}
               </fieldset>
             </section>
           </div>
-          {timerAdvanceTarget === null
-            ? null
-            : createPortal(
-                <>
-                  {tableCenter}
-                  {tableAdvance}
-                </>,
-                timerAdvanceTarget,
-              )}
         </main>
       </PlayerExitProvider>
     </HostPresentationContext.Provider>

@@ -245,11 +245,6 @@ h2 {
     var(--toolbar-count) * 48px + (var(--toolbar-count) - 1) * var(--layout-gutter)
   );
   --header-leading-inset: 0px;
-  --dock-edge-inset: var(--layout-gutter);
-  --music-rail-width: var(
-    --right-panel-width,
-    var(--s6-rail-width, var(--setup-sidebar-width, 406px))
-  );
   width: 100%;
   height: 100%;
   min-height: 0;
@@ -2015,8 +2010,10 @@ button.player-seat.is-voting-highlight::after,
 }
 .seat-actions .shooter-button.has-additional-shots {
   border-color: var(--accent-hover);
-  background: rgb(from var(--accent) r g b / 16%);
   box-shadow: 0 0 14px rgb(from var(--accent) r g b / 35%);
+}
+.seat-actions .shooter-button.has-additional-shots:where(:not(.is-selected)) {
+  background: rgb(from var(--accent) r g b / 16%);
 }
 .shooter-button.is-selected::before {
   content: "✓";
@@ -2163,7 +2160,17 @@ button.player-seat.is-voting-highlight::after,
   gap: 8px;
 }
 
-.live-side-panel[hidden],
+.live-side-panel.has-live-utilities {
+  --nomination-inset: 0px;
+  --rail-inset: 10px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
 .live-side-panel.has-live-utilities[hidden] {
   display: none;
 }
@@ -2172,33 +2179,143 @@ button.player-seat.is-voting-highlight::after,
   width: 100%;
   min-width: 0;
 }
-#game-utility-panels .utility-panel-section {
-  padding-inline: var(--nomination-inset, 0px);
+.live-side-panel .utility-panel-section[data-panel="timer"] {
+  flex: none;
+  padding: var(--rail-inset) var(--rail-inset) 0;
+}
+.live-side-panel.has-live-utilities :is(.timer-panel, .nomination-panel) {
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+/* Give the dock room by scrolling the ballot, never by hiding its targets. */
+.app-shell .live-side-panel.has-live-utilities > .utility-panel-section[data-panel="voting"] {
+  flex: 0 100 auto;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 86px;
+  max-height: 610px;
+  padding: 0 var(--rail-inset) 5px;
+  margin-top: 14px;
+  overflow: hidden;
+}
+.app-shell
+  .live-side-panel:has(> [data-music-size="playlist"])
+  > .utility-panel-section[data-panel="voting"] {
+  max-height: 141px;
+}
+.live-side-panel .nomination-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+}
+.live-side-panel .nomination-panel ol {
+  align-content: start;
+  min-height: 0;
+  margin-block: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 .live-side-panel .timer-advance {
   --table-control-radius: 14px;
+  --advance-hover-offset: 0px;
   position: static;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   width: 100%;
+  max-height: clamp(110px, 100dvh - 620px, 320px);
   margin-top: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   transform: none;
 }
 .live-side-panel .timer-advance:empty {
   display: none;
 }
-.timer-advance .day-center-stack {
-  min-width: 0;
-  gap: 2px;
-  text-align: center;
-}
-.timer-advance .day-center-stack strong {
+.live-side-panel :is(.timer-advance, .ledger-advance) > button {
+  min-height: 48px;
+  padding: 5px 10px;
   font-size: 1rem;
+  line-height: 1.15;
+  letter-spacing: normal;
+  white-space: normal;
+}
+.phase-action-row {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(48px, 1fr);
+  gap: 12px;
+  width: 100%;
+}
+.phase-action-row > button {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  padding: 4px;
+  color: #f3f5f2;
+  background: rgb(7 15 13 / 58%);
+  border: 1px solid rgb(255 255 255 / 24%);
+  border-radius: var(--table-control-radius, 14px);
+  transform: none;
+}
+.phase-action-row > button:last-child:not(:disabled) {
+  background: linear-gradient(135deg, rgb(var(--accent-rgb) / 78%), rgb(var(--accent-rgb) / 38%));
+  border-color: var(--accent-hover);
+}
+.phase-action-row > button > svg {
+  width: 26px;
+  height: 26px;
+}
+.live-side-panel .timer-advance > .federation-ballot-tools {
+  min-width: 0;
+  margin: 0;
+  padding: 0 8px;
+}
+.live-side-panel .timer-advance > .federation-ballot-tools .federation-review-row {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.live-side-panel .timer-advance select {
+  height: 48px;
+}
+.round-table > .table-center.is-status-only {
+  grid-template-columns: minmax(0, 1fr);
+  height: auto;
+  transition-property: none;
+}
+.round-table .table-center:has(.day-center-stack),
+.phase-goodbye-speech .round-table .table-center {
+  --center-shadow-size: min(340px, 48cqw);
+  width: min(350px, 42cqw);
+  height: auto;
+  text-shadow: 0 2px 6px #0005;
+}
+.table-center .day-center-stack,
+.phase-goodbye-speech .table-center .table-check-center {
+  width: 100%;
+  min-width: 0;
+  gap: 5px;
+}
+.table-center .day-center-stack strong,
+.phase-goodbye-speech .table-center .table-check-center strong {
+  max-height: 3.4em;
+  overflow-y: auto;
+  font-size: clamp(22px, 4cqw, 34px);
+  line-height: 1.13;
+  letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
-.timer-advance .day-center-stack small {
-  color: var(--muted);
-  font-size: 0.7rem;
+.table-center .day-center-stack small,
+.phase-goodbye-speech .table-center .table-check-center small {
+  color: #d8e6e2;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  text-wrap: balance;
 }
 @media not (prefers-reduced-transparency: reduce) {
   .live-side-panel {
@@ -2209,22 +2326,6 @@ button.player-seat.is-voting-highlight::after,
       color-mix(in oklch, var(--theme-base) 8%, rgb(12 10 8 / 66%));
   }
 }
-.panel-swipe-handle {
-  display: grid;
-  place-items: center;
-  min-height: 48px;
-  padding: 4px;
-  touch-action: none;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-}
-.panel-swipe-handle > span {
-  width: 42px;
-  height: 4px;
-  background: rgb(255 255 255 / 24%);
-  border-radius: 999px;
-}
 .timer-panel,
 .nomination-panel {
   padding: 14px;
@@ -2234,7 +2335,7 @@ button.player-seat.is-voting-highlight::after,
 }
 .timer-panel {
   display: grid;
-  grid-template-columns: minmax(74px, 1fr) minmax(132px, 1.55fr) minmax(74px, 1fr);
+  grid-template-columns: minmax(48px, 1fr) minmax(96px, 1.55fr) minmax(48px, 1fr);
   gap: 8px;
   align-items: stretch;
 }
@@ -2285,10 +2386,31 @@ button.player-seat.is-voting-highlight::after,
 .live-music-controls button {
   min-height: 48px;
 }
+.nomination-panel .eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  color: #bed3c9;
+  font-size: 0.6875rem;
+  letter-spacing: 0.13em;
+  white-space: nowrap;
+}
+.nomination-panel .eyebrow::before,
+.nomination-panel .eyebrow::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to right, transparent, #d8ede555);
+}
+.nomination-panel .eyebrow::after {
+  transform: rotate(180deg);
+}
 .nomination-panel ol {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 6px;
+  margin-block: 8px 0;
   margin-inline: calc(-1 * var(--nomination-inset, 14px));
   padding: 0;
 }
@@ -2296,12 +2418,33 @@ button.player-seat.is-voting-highlight::after,
   position: relative;
   isolation: isolate;
   display: flex;
+  min-height: 50px;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 6px max(8px, var(--nomination-inset, 14px));
   border: 1px solid transparent;
   border-radius: 0;
+}
+.nomination-panel ol:has(li:nth-child(5)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.nomination-panel ol:has(li:nth-child(5)) li {
+  gap: 4px;
+  padding: 4px 6px;
+}
+.nomination-panel ol:has(li:nth-child(5)) .nomination-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1px 3px;
+}
+.nomination-panel ol:has(li:nth-child(5)) .nomination-copy strong {
+  grid-column: 1 / -1;
+}
+.nomination-panel li[aria-current] {
+  color: #ffe4a8;
+  outline: 1px solid #e4c57c;
+  outline-offset: -1px;
 }
 .nomination-panel li.is-voting-highlight::after {
   inset: -8px 8px 0;
@@ -2330,6 +2473,8 @@ button.player-seat.is-voting-highlight::after,
   z-index: 2;
   width: 100%;
   height: 100%;
+  padding: 0;
+  transform: none;
   border: 0;
   border-radius: inherit;
   background: transparent;
@@ -2439,28 +2584,82 @@ button.player-seat.is-voting-highlight::after,
   font-weight: 600;
 }
 
-.youtube-dock {
-  position: relative;
-  z-index: 80;
+.app-shell .live-side-panel.has-live-utilities > .music-dock[data-music-size]:not([hidden]) {
+  flex: var(--music-grow, 0) 1 var(--music-height, 370px);
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
-  width: min(356px, calc(100vw - 32px));
-  margin: -90px auto 100px;
-  overflow: hidden;
-  background: rgb(15 16 17 / 96%);
-  border: 1px solid var(--border);
-  border-radius: 20px;
-  box-shadow: 0 20px 70px rgb(0 0 0 / 60%);
+  grid-template-rows: 48px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  min-height: min(210px, var(--music-height, 370px));
+  margin-top: auto;
+  overflow: clip;
+  box-shadow: inset 0 1px var(--border);
+  transition: flex-basis 220ms ease-out;
 }
-.music-dock:not(:has(> .music-panel-handle)) {
-  grid-template-rows: minmax(0, 1fr);
+.music-dock[data-music-size="hidden"] {
+  --music-height: 48px;
 }
-.music-panel-handle:has(> small) {
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  padding-inline: 12px;
+/* File players need no video space. Give that room to the voting order. */
+[data-panel="voting"] ~ .music-dock[data-music-size="player"]:not([data-source="youtube"]) {
+  --music-height: 280px;
 }
-.music-panel-handle > small {
-  justify-self: start;
+.music-dock[data-music-size="playlist"] {
+  --music-height: 560px;
+  --music-grow: 1;
+}
+.music-dock-heading {
+  display: flex;
+  touch-action: none;
+}
+.music-dock-heading button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 12px;
+  font-size: 0.875rem;
+  touch-action: none;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+}
+.music-dock-heading button:hover {
+  background: rgb(255 255 255 / 7%);
+}
+.music-dock-heading svg {
+  width: 20px;
+  height: 20px;
+}
+.music-panel-handle {
+  position: relative;
+  flex: 1;
+}
+.music-hide + .music-panel-handle {
+  padding-inline: 0 48px;
+}
+.music-panel-handle .music-mark {
+  position: absolute;
+  left: 15px;
+  color: var(--accent-hover);
+}
+.music-panel-handle > span {
+  width: 52px;
+  height: 5px;
+  background: rgb(255 255 255 / 55%);
+  border-radius: 999px;
+}
+.music-dock-content:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.music-dock-content > :is(.local-music-player, .music-source-status) {
+  grid-row: 1 / -1;
 }
 .music-source-status {
   min-width: 0;
@@ -2508,49 +2707,111 @@ button.player-seat.is-voting-highlight::after,
   accent-color: var(--accent);
 }
 .local-music-player {
+  container: file-player / size;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--panel);
+  overflow-y: auto;
 }
-.local-music-player > :not(.local-music-playlist) {
+.local-music-player > :is(.music-seek-bar, .live-music-controls) {
   flex-shrink: 0;
-}
-.local-music-player > .music-seek-bar {
-  margin-top: auto;
 }
 .local-music-heading {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 8px;
-  padding: 4px 10px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: 5px;
+  flex: 1 0 auto;
+  padding: 10px 16px;
+}
+.music-dock.is-expanded .local-music-heading {
+  flex: 0 1 210px;
+}
+.local-music-heading :is(h2, p) {
+  margin: 0;
 }
 .local-music-heading :is(h2, .local-music-current) {
   overflow: hidden;
-  margin: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.local-music-heading button {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  padding-inline: 12px;
-}
-.local-music-current {
+.local-music-heading h2 {
   font-size: 0.8rem;
   color: var(--muted);
 }
-.local-music-heading h2 {
-  font-size: 0.95rem;
+.local-music-current {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.local-music-transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+.local-music-transport button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+}
+.local-music-transport svg {
+  width: 21px;
+  height: 21px;
+  fill: currentColor;
+}
+.local-music-transport .local-music-play {
+  width: 54px;
+  height: 54px;
+  color: #171c28;
+  background: #ffefd1;
 }
 .local-music-playlist {
   flex: 1 1 0;
-  min-height: 0;
+  min-height: 100px;
   padding: 4px 8px 8px;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+@container file-player (max-height: 350px) {
+  .local-music-heading {
+    gap: 2px;
+    padding-block: 4px;
+  }
+  .local-music-current {
+    font-size: 1rem;
+  }
+  .local-music-transport {
+    margin-top: 0;
+  }
+  .local-music-playlist {
+    min-height: 64px;
+  }
+}
+@container file-player (max-height: 206px) {
+  .local-music-heading {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 2px 6px;
+  }
+  .local-music-heading > p:not([role="alert"]) {
+    font-size: 0.75rem;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .local-music-transport {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    gap: 5px;
+  }
+  .local-music-transport .local-music-play {
+    width: 48px;
+    height: 48px;
+  }
 }
 .local-music-playlist ol {
   padding: 0;
@@ -2583,58 +2844,30 @@ button.player-seat.is-voting-highlight::after,
   overflow-wrap: anywhere;
   font-size: 0.8rem;
 }
-.local-music-player .live-music-controls {
-  border: 0;
-  border-radius: 0;
-}
-.youtube-dock.is-compact {
-  position: fixed;
-  right: var(--dock-edge-inset);
-  bottom: var(--dock-edge-inset);
-  width: min(406px, calc(100vw - 32px));
-  margin: 0;
-  opacity: 0.75;
-}
-
-.youtube-dock.is-compact[data-source] {
-  opacity: 1;
-}
-.youtube-dock.is-expanded,
-.youtube-dock[data-source] {
-  max-height: calc(100dvh - var(--main-card-top, 92px) - var(--dock-edge-inset));
-}
-.youtube-dock.is-expanded .youtube-player-frame {
-  grid-template-rows: auto minmax(0, 1fr);
-  min-height: 0;
-}
-
+/* Never resize the provider below 200px or cover its controls with the queue. */
 .youtube-player-frame {
   display: grid;
-  overflow: hidden;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: clamp(200px, 100%, 210px) minmax(0, 1fr);
+  min-height: 0;
+  overflow-y: auto;
   background: #000;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  scrollbar-width: thin;
 }
-.youtube-dock > .youtube-player-frame {
-  border: 0;
-  border-radius: 0;
+.youtube-player-frame.is-expanded {
+  grid-template-rows: 200px minmax(120px, 1fr);
 }
 .youtube-player-video,
 .youtube-player-frame > iframe:first-child {
   width: 100%;
-  height: 200px;
-  transition: height 240ms ease-out;
-}
-@media (prefers-reduced-motion: reduce) {
-  .youtube-player-video,
-  .youtube-player-frame > iframe:first-child {
-    transition: none;
-  }
+  height: 100%;
+  border: 0;
 }
 .youtube-session-queue {
-  min-height: 0;
-  padding: 12px;
+  height: 100%;
+  padding: 8px;
   overflow-y: auto;
+  scrollbar-width: thin;
   background: rgb(15 16 17 / 96%);
   border-top: 1px solid var(--border);
 }
@@ -2838,51 +3071,25 @@ button.player-seat.is-voting-highlight::after,
 }
 .live-music-controls {
   display: grid;
-  gap: 6px;
-  padding: 8px;
-  background: rgb(15 16 17 / 96%);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-}
-.youtube-dock > .live-music-controls {
-  border: 0;
+  min-width: 0;
+  padding: 7px 8px 8px;
   border-top: 1px solid var(--border);
-  border-radius: 0;
 }
 .music-dock[hidden] {
   display: none;
 }
 .live-music-controls > div {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
 }
 .live-music-controls button {
+  min-width: 0;
   min-height: 48px;
-  padding: 0 5px;
-  font-size: 0.68rem;
-}
-/* Only the compact dock reserves space for the utility handle and scroll area. */
-@media (min-width: 1160px) and (min-height: 720px),
-  (min-width: 900px) and (max-width: 1159px) and (orientation: landscape) {
-  .live-side-panel.has-live-utilities > .music-dock[data-source].is-compact:not(.is-expanded) {
-    flex: 0 0 auto;
-    max-height: calc(100% - 48px - var(--music-utility-space, 0px));
-  }
-  .live-side-panel:has(#game-utility-panels[data-expanded="true"]) {
-    --music-utility-space: 48px;
-  }
-}
-@media (min-width: 900px) and (max-width: 1159px) and (orientation: landscape) and (max-height: 650px) {
-  /* Keep room for the playlist picker below the video on short rails. */
-  .live-side-panel
-    .music-dock[data-source].is-expanded
-    :is(.youtube-player-video, .youtube-player-frame > iframe:first-child) {
-    height: 100px;
-  }
-  .music-dock[data-source] .youtube-session-queue {
-    padding: 4px;
-  }
+  padding: 3px;
+  font-size: 0.875rem;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
 }
 .app-fixed-toolbar {
   position: fixed;
@@ -3646,15 +3853,6 @@ button.player-seat.is-voting-highlight::after,
   .player-setup-card .player-setup-actions {
     margin-top: auto;
   }
-  .youtube-dock.is-expanded .youtube-player-frame {
-    grid-template-rows: auto minmax(0, 1fr);
-    height: auto;
-    min-height: 0;
-  }
-  .youtube-dock.is-expanded .youtube-player-video,
-  .youtube-dock.is-expanded .youtube-player-frame > iframe:first-child {
-    height: 260px;
-  }
   .table-layout-shell .live-layout {
     grid-template-columns: var(--main-card-width) minmax(0, var(--right-panel-width));
     gap: var(--layout-gutter);
@@ -3719,92 +3917,8 @@ button.player-seat.is-voting-highlight::after,
     position: fixed;
     z-index: 80;
     top: var(--main-card-top);
-    right: 14px;
-    bottom: 14px;
-    display: flex;
-    flex-direction: column;
-    gap: 0;
     width: var(--right-panel-width);
-    min-height: 0;
-    padding: 0;
-    overflow: hidden;
     border-radius: 20px;
-  }
-  .live-side-panel[hidden] {
-    display: none;
-  }
-  .live-side-panel.has-live-utilities > * {
-    flex: 0 0 auto;
-    width: 100%;
-    min-width: 0;
-  }
-  .live-side-panel.has-live-utilities > #game-utility-panels {
-    --nomination-inset: 7px;
-    flex: 0 1 auto;
-    min-height: 0;
-  }
-  #game-utility-panels .utility-panel-section[data-panel="timer"] {
-    padding-top: 8px;
-  }
-  .live-side-panel.has-live-utilities .timer-panel,
-  .live-side-panel.has-live-utilities .nomination-panel {
-    padding: 0;
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-  }
-  .live-side-panel.has-live-utilities .utility-panel-section[data-panel="voting"] {
-    margin-top: 28px;
-  }
-  .live-side-panel.has-live-utilities .youtube-dock.is-compact {
-    position: static;
-    right: auto;
-    bottom: auto;
-    flex: 0 0 auto;
-    width: 100%;
-    max-height: 100%;
-    margin: auto 0 0;
-    border: 0;
-    border-top: 1px solid var(--border);
-    border-radius: 0 0 20px 20px;
-    box-shadow: none;
-  }
-  .live-side-panel.has-live-utilities .youtube-dock.is-compact.is-expanded {
-    position: static;
-    top: auto;
-    right: auto;
-    bottom: auto;
-    flex: 0 1 auto;
-    width: 100%;
-    height: auto;
-    min-height: 0;
-    margin-top: auto;
-  }
-  .live-side-panel.has-live-utilities .youtube-dock.is-expanded .youtube-player-frame {
-    grid-template-rows: auto minmax(0, 1fr);
-    min-height: 0;
-  }
-  .live-side-panel.has-live-utilities .youtube-dock.is-expanded .youtube-player-video,
-  .live-side-panel.has-live-utilities
-    .youtube-dock.is-expanded
-    .youtube-player-frame
-    > iframe:first-child {
-    height: 220px;
-  }
-  @media (max-height: 800px) {
-    /* A multi-nominee panel grows; keep the compact video's controls within the rail. */
-    .live-side-panel.has-live-utilities:has(.nomination-panel li:nth-child(2))
-      .youtube-dock.is-compact:not(.is-expanded)
-      :is(.youtube-player-video, .youtube-player-frame > iframe:first-child) {
-      height: 104px;
-    }
-  }
-  .has-live-game .youtube-dock.is-compact {
-    right: var(--dock-edge-inset);
-    bottom: var(--dock-edge-inset);
-  }
-  .youtube-dock.is-compact {
-    width: var(--right-panel-width);
   }
 }
 
@@ -3854,7 +3968,6 @@ html:-webkit-full-screen #root {
     --s6-main-width: calc(
       100vw - var(--s6-rail-width) - var(--layout-left) - var(--layout-right) - var(--layout-gutter)
     );
-    --dock-edge-inset: var(--s6-edge);
     width: 100%;
     height: 100dvh;
     min-height: 0;
@@ -4031,70 +4144,18 @@ html:-webkit-full-screen #root {
     margin: 0;
   }
   .live-side-panel.has-live-utilities {
+    --rail-inset: 7px;
     position: fixed;
     z-index: 80;
     top: var(--s6-content-top);
     right: var(--s6-edge);
     bottom: var(--s6-edge);
-    display: flex;
-    flex-direction: column;
-    gap: 0;
     width: var(--s6-rail-width);
-    min-height: 0;
-    padding: 0;
-    overflow: hidden;
     border-radius: 14px;
   }
-  .live-side-panel.has-live-utilities > * {
-    flex: 0 0 auto;
-    width: 100%;
-    min-width: 0;
-  }
-  .live-side-panel.has-live-utilities > #game-utility-panels {
-    --nomination-inset: 6px;
-    flex: 0 1 auto;
-    min-height: 0;
-  }
-  #game-utility-panels .utility-panel-section[data-panel="timer"] {
-    padding-top: 7px;
-  }
-  .live-side-panel.has-live-utilities .timer-panel,
-  .live-side-panel.has-live-utilities .nomination-panel {
-    padding: 0;
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-  }
-  .live-side-panel.has-live-utilities .utility-panel-section[data-panel="voting"] {
-    margin-top: 28px;
-  }
-  .live-side-panel.has-live-utilities .youtube-dock.is-compact {
-    position: static;
-    right: auto;
-    bottom: auto;
-    flex: 0 0 auto;
-    width: 100%;
-    max-height: 100%;
-    margin: auto 0 0;
-    border: 0;
-    border-top: 1px solid var(--border);
-    border-radius: 0 0 14px 14px;
-    box-shadow: none;
-  }
-  .live-side-panel.has-live-utilities .youtube-dock.is-compact.is-expanded {
-    position: static;
-    top: auto;
-    right: auto;
-    bottom: auto;
-    flex: 0 1 auto;
-    width: 100%;
-    height: auto;
-    min-height: 0;
-    margin-top: auto;
-  }
-  .live-side-panel.has-live-utilities .music-panel-handle {
-    position: relative;
-    z-index: 2;
+  .app-shell .live-side-panel.has-live-utilities > .utility-panel-section[data-panel="voting"] {
+    min-height: 78px;
+    margin-top: 10px;
   }
   .live-side-panel.has-live-utilities .live-music-controls {
     padding-bottom: max(6px, calc(env(safe-area-inset-bottom) - var(--s6-edge) - 1px));
@@ -4427,9 +4488,8 @@ html:-webkit-full-screen #root {
     }
   }
   @container (max-height: 600px) {
-    .phase-night-mafia .round-table .table-night-center {
-      white-space: nowrap;
-      margin-bottom: -2px;
+    .round-table > .table-center.is-status-only:not(:has(.day-center-stack)) {
+      width: min(292px, 46cqw);
     }
     .round-table .table-night-center > .table-prompt {
       letter-spacing: normal;
@@ -4495,31 +4555,8 @@ html:-webkit-full-screen #root {
   .nomination-panel ol {
     gap: 3px;
   }
-  .youtube-dock.is-compact {
-    right: var(--s6-edge);
-    bottom: var(--s6-edge);
-    width: var(--s6-rail-width);
-    margin: 0;
-    opacity: 1;
-    border-radius: 14px;
-  }
-  .youtube-player-video,
-  .youtube-player-frame > iframe:first-child {
-    height: 100px;
-  }
-  .youtube-dock.is-compact.is-expanded {
-    max-height: calc(100dvh - var(--s6-content-top) - var(--s6-edge));
-  }
-  .youtube-dock.is-expanded .youtube-player-video,
-  .youtube-dock.is-expanded .youtube-player-frame > iframe:first-child {
-    height: 140px;
-  }
   .live-music-controls {
     padding: 6px;
-  }
-  .live-music-controls button {
-    min-height: 48px;
-    font-size: 0.56rem;
   }
 }
 
@@ -4638,12 +4675,6 @@ html:-webkit-full-screen #root {
     min-height: 42px;
     padding-inline: 3px;
   }
-  .youtube-dock.is-compact {
-    position: static;
-    width: min(356px, calc(100vw - 16px));
-    margin: 12px auto;
-    opacity: 1;
-  }
 }
 
 @media (max-width: 539px) {
@@ -4665,7 +4696,6 @@ html:-webkit-full-screen #root {
     --s6p-dock-height: 180px;
     --s6p-utility-height: 128px;
     --s6p-toolbar-width: var(--toolbar-width);
-    --dock-edge-inset: var(--s6p-edge);
     width: 100%;
     height: 100dvh;
     min-height: 0;
@@ -4973,39 +5003,6 @@ html:-webkit-full-screen #root {
   .timer-display strong {
     font-size: 2.4rem;
   }
-  .youtube-dock.is-compact {
-    position: fixed;
-    right: var(--s6p-edge);
-    bottom: var(--s6p-edge);
-    width: calc(100% - var(--s6p-edge) * 2);
-    height: var(--s6p-dock-height);
-    margin: 0;
-    opacity: 1;
-    border-radius: 14px;
-  }
-  .youtube-player-video,
-  .youtube-player-frame > iframe:first-child {
-    height: 80px;
-  }
-  .app-shell:has(.music-dock:not([hidden])) {
-    --s6p-dock-height: 228px;
-  }
-  .music-dock:not(:has(> .music-panel-handle)) {
-    height: auto;
-    max-height: var(--s6p-dock-height);
-  }
-  .youtube-dock.is-compact.is-expanded,
-  .music-dock:has(.local-music-playlist:not([hidden])) {
-    height: auto;
-    max-height: calc(100dvh - var(--s6p-content-top) - var(--s6p-edge));
-  }
-  .live-music-controls {
-    padding: 6px;
-  }
-  .live-music-controls button {
-    min-height: 34px;
-    font-size: 0.56rem;
-  }
 }
 
 /* Pre-game corrections stay in the ordinary player setup workspace. */
@@ -5305,7 +5302,6 @@ html:-webkit-full-screen #root {
   .table-layout-shell .live-layout {
     width: 100%;
   }
-  .youtube-dock.is-compact,
   .live-side-panel.has-live-utilities {
     right: var(--layout-right);
     bottom: var(--layout-bottom);
@@ -5486,101 +5482,18 @@ html:-webkit-full-screen #root {
     border-radius: 20px;
     overscroll-behavior: contain;
   }
-  .app-shell:has(> .setup-shell:is(.is-player-setup)) .live-side-panel > * {
-    flex: 0 0 auto;
-    width: 100%;
-    min-width: 0;
-  }
-  .app-shell:has(> .setup-shell:is(.is-player-setup)) .live-side-panel .youtube-dock.is-compact {
-    position: static;
-    width: 100%;
-    margin-top: auto;
-    border: 0;
-    border-top: 1px solid var(--border);
-    border-radius: 0 0 20px 20px;
-  }
-  .app-shell:has(> .setup-shell.is-player-setup)
-    .live-side-panel:has(> .music-dock[data-source])
-    > #game-utility-panels {
-    flex-shrink: 1;
-  }
-  .app-shell:has(> .setup-shell.is-player-setup) .live-side-panel > .music-dock:not(.is-expanded) {
-    max-height: calc(100% - 96px);
-  }
 }
 
-.live-side-panel[data-music-expanded="true"] > :is(.utility-panels-toggle, #game-utility-panels),
-.live-side-panel[data-music-expanded="true"] #game-utility-panels > .panel-reveal-content {
-  visibility: hidden;
-}
-.live-side-panel > .music-dock {
-  min-height: 0%;
-  transition:
-    min-height 240ms ease-out,
-    max-height 240ms ease-out;
-}
-.live-side-panel.has-live-utilities > .music-dock.is-compact.is-expanded {
-  flex-shrink: 0;
-  min-height: 100%;
-  max-height: 100%;
-  border-top-color: transparent;
-}
-/* Reclaim the handle row at the same rate as the dock grows so the footer stays put. */
-.live-side-panel > #game-utility-panels {
-  transition-property: grid-template-rows, margin-bottom;
-}
-.live-side-panel[data-music-expanded="true"] > #game-utility-panels {
-  margin-bottom: -48px;
-}
-/* Stacked layouts don't have a fixed-height rail until the player opens. */
+/* In stacked layouts the entire rail follows the table, even with the queue open. */
 @media (max-width: 899px),
   (max-width: 1159px) and (orientation: portrait),
   (min-width: 1160px) and (max-height: 719px) {
-  .app-shell:has(.host-view-ledger) {
-    --music-rail-width: 270px;
-  }
-  /* The compact controls follow the table in document order on these screens. */
-  .app-shell:has(.host-view-table):has(.music-dock:not([hidden])) {
+  .app-shell:has(> .live-side-panel:not([hidden])) {
     overflow-y: auto;
   }
-  .app-shell:has(.host-view-table) .live-side-panel > .music-dock.is-compact:not(.is-expanded) {
-    position: static;
-    margin: 0 0 0 auto;
-  }
-  .app-shell:has(.host-view-table) > .table-timer-target:not(:empty):not([hidden]) {
-    left: calc(var(--layout-left) + var(--layout-gutter));
-    right: auto;
-  }
-  .app-shell > .live-side-panel.has-live-utilities[data-music-expanded="true"]:not([hidden]) {
-    position: fixed;
-    z-index: 80;
-    inset: var(--layout-content-top) var(--layout-right) var(--layout-bottom) auto;
-    display: flex;
-    flex-direction: column;
-    width: min(var(--music-rail-width), calc(100% - var(--layout-left) - var(--layout-right)));
-    gap: 0;
-    padding: 0;
-    overflow: hidden;
-  }
-  .live-side-panel[data-music-expanded="true"] > :is(.utility-panels-toggle, #game-utility-panels) {
-    position: absolute;
-    width: 100%;
-    margin: 0;
-  }
-  .live-side-panel[data-music-expanded="true"] > #game-utility-panels {
-    top: 48px;
-  }
-  .live-side-panel.has-live-utilities > .music-dock.is-compact.is-expanded {
-    position: static;
-    width: 100%;
-    margin: 0;
-    border: 0;
-    border-radius: 0;
-  }
-}
-@media (max-width: 510px) {
-  .app-shell:has(.table-timer-target:not(:empty)) > .live-side-panel[data-music-expanded="true"] {
-    margin-top: 86px;
+  .app-shell:has(.host-view-table, .role-draw-screen) > .live-side-panel {
+    width: min(406px, 100%);
+    margin-inline: auto;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -5728,12 +5641,10 @@ html:-webkit-full-screen #root {
     .round-table .table-vote-center:not(:has(.voting-candidate-identity)) {
       gap: 2px;
     }
-    .phase-night-mafia .round-table .table-night-center {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      align-items: center;
-      width: 290px;
+    /* Leave room for the original layout’s inner columns of shooter buttons. */
+    .phase-night-mafia .round-table .table-night-center[data-shooting-layout="original"] {
+      width: clamp(108px, 21cqw, 190px);
+      text-wrap: balance;
       gap: 5px;
     }
     .round-table .table-night-center > .table-prompt {

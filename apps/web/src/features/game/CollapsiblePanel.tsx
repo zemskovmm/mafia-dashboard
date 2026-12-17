@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import "./CollapsiblePanel.css";
 
-/** Collapse only presentation: timer/player children retain their identity and state. */
+/** Collapse only presentation so queue children retain their identity and state. */
 export const CollapsiblePanel = ({
   expanded,
   id,

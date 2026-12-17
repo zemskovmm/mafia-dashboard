@@ -317,7 +317,7 @@ describe("essential-screen tutorials", () => {
       await user.click(screen.getByRole("button", { name: "Night help" }));
       const dialog = screen.getByRole("dialog");
       expect(dialog).toHaveTextContent(
-        layout === "strip" ? "Choose a shooter in the strip" : "Tap a card to reveal",
+        layout === "strip" ? "Choose a shooter in the sidebar strip" : "Tap a card to reveal",
       );
       await finishGuide(user, dialog);
       for (const handler of Object.values(handlers)) expect(handler).not.toHaveBeenCalled();

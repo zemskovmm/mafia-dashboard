@@ -107,6 +107,96 @@ afterEach(() => {
 });
 
 describe("YouTubePlaylistPlayer", () => {
+  it("pauses a hidden YouTube player, including late playback, without reloading or auto-resuming", async () => {
+    api.listMusicPlaylistItems.mockResolvedValue([
+      { videoId: "a", title: "A", position: 0, thumbnailUrl: null },
+      { videoId: "b", title: "B", position: 1, thumbnailUrl: null },
+    ]);
+    const fake = installQueuePlayer();
+    const onStateChange = vi.fn();
+    const handle = createRef<YouTubePlayerHandle>();
+    const view = (hidden: boolean) => (
+      <YouTubePlaylistPlayer
+        ref={handle}
+        playlistId="PL-hide"
+        onStateChange={onStateChange}
+        hidden={hidden}
+      />
+    );
+    const { rerender } = render(view(false));
+    await fake.ready();
+    fake.state(1);
+    fake.player.cuePlaylist.mockClear();
+    rerender(view(true));
+    expect(fake.player.pauseVideo).toHaveBeenCalledOnce();
+    fake.state(2);
+    expect(handle.current?.startOpeningQueue()).toBe(false);
+    expect(await handle.current?.fadeIn()).toBe(false);
+    fake.state(1);
+    expect(fake.player.pauseVideo).toHaveBeenCalledTimes(2);
+    expect(onStateChange).toHaveBeenLastCalledWith("paused");
+    fake.state(0);
+    rerender(view(false));
+    expect(fake.player.playVideo).not.toHaveBeenCalled();
+    expect(fake.player.loadPlaylist).not.toHaveBeenCalled();
+    expect(fake.player.cuePlaylist).not.toHaveBeenCalled();
+    expect(fake.player.destroy).not.toHaveBeenCalled();
+    expect(fake.constructorSpy).toHaveBeenCalledOnce();
+    fake.state(1);
+    expect(onStateChange).toHaveBeenLastCalledWith("playing");
+  });
+
+  it("pauses a requested fade-in even if YouTube hasn't reported PLAYING yet", async () => {
+    api.listMusicPlaylistItems.mockResolvedValue([
+      { videoId: "a", title: "A", position: 0, thumbnailUrl: null },
+    ]);
+    const fake = installQueuePlayer();
+    const handle = createRef<YouTubePlayerHandle>();
+    const view = (hidden: boolean) => (
+      <YouTubePlaylistPlayer
+        ref={handle}
+        playlistId="PL-fade"
+        onStateChange={vi.fn()}
+        hidden={hidden}
+      />
+    );
+    const { rerender } = render(view(false));
+    await fake.ready();
+    const fade = handle.current?.fadeIn();
+    expect(fake.player.playVideo).toHaveBeenCalledOnce();
+    rerender(view(true));
+    rerender(view(false));
+    await fade;
+    expect(fake.player.pauseVideo).toHaveBeenCalledOnce();
+    expect(fake.player.setVolume).toHaveBeenLastCalledWith(80);
+    expect(fake.player.playVideo).toHaveBeenCalledOnce();
+  });
+
+  it("cancels the pending opening fade when hidden before the new cue arrives", async () => {
+    api.listMusicPlaylistItems.mockResolvedValue([
+      { videoId: "a", title: "A", position: 0, thumbnailUrl: null },
+      { videoId: "b", title: "B", position: 1, thumbnailUrl: null },
+    ]);
+    const fake = installQueuePlayer();
+    const handle = createRef<YouTubePlayerHandle>();
+    const view = (hidden: boolean) => (
+      <YouTubePlaylistPlayer
+        ref={handle}
+        playlistId="PL-opening"
+        initialStageEntryKeys={["a:0"]}
+        onStateChange={vi.fn()}
+        hidden={hidden}
+      />
+    );
+    const { rerender } = render(view(false));
+    await fake.ready();
+    act(() => expect(handle.current?.startOpeningQueue()).toBe(true));
+    rerender(view(true));
+    fake.state(5);
+    expect(fake.player.playVideo).not.toHaveBeenCalled();
+    expect(fake.player.setVolume).not.toHaveBeenCalled();
+  });
+
   it("keeps the seek control outside the frame and seeks while genuinely paused without starting playback", async () => {
     api.listMusicPlaylistItems.mockResolvedValue([
       { videoId: "a", title: "A", position: 0, thumbnailUrl: null },

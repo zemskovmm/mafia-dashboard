@@ -540,7 +540,15 @@ export async function runLedgerScenarios({ page, baseUrl, club, players, api, ev
       const before = await settled();
       const advance = button(words.next);
       await expect(advance).toHaveCount(1);
-      await expect(page.locator(".timer-advance button")).toHaveCount(1);
+      await expect(page.locator(".live-side-panel .timer-advance button")).toHaveCount(1);
+      await expect(page.locator(".day-center-stack")).toHaveCount(1);
+      await expect(
+        page.locator(
+          view === words.table
+            ? ".table-center .day-center-stack"
+            : ".ledger-prompt .day-center-stack",
+        ),
+      ).toBeVisible();
       await expect(
         page.locator(".game-shell .table-advance button, .game-shell .ledger-advance button"),
       ).toHaveCount(0);
@@ -551,14 +559,14 @@ export async function runLedgerScenarios({ page, baseUrl, club, players, api, ev
           action,
           timer: box(document.querySelector(".timer-panel")),
           speaker: box(document.querySelector(".day-center-stack")),
-          speakerInTimer: !!document.querySelector(".timer-advance .day-center-stack"),
+          board: box(document.querySelector(".table-workspace")),
           header: box(document.querySelector(".game-header")),
           heading: box(document.querySelector(".game-tutorial-heading")),
           counts: box(document.querySelector(".team-counts")),
           countsInHeader: !!document.querySelector(".game-header > .team-counts"),
           switch: box(document.querySelector(".host-view-switch")),
           rail: box(document.querySelector(".live-side-panel")),
-          utility: box(document.querySelector("#game-utility-panels")),
+          music: box(document.querySelector(".live-side-panel .music-dock")),
           viewportHeight: innerHeight,
           hit: node.contains(
             document.elementFromPoint(action.x + action.width / 2, action.y + action.height / 2),
@@ -566,14 +574,23 @@ export async function runLedgerScenarios({ page, baseUrl, club, players, api, ev
         };
       });
       report.geometry.push({ tag: `${locale}-${view}-day-advance`, ...geometry });
-      const { action, rail, utility } = geometry;
+      const { action, rail, music, speaker, board } = geometry;
       assert.ok(action.width >= 48 && action.height >= 48, "Day advance retains touch size");
       assert.ok(action.top >= geometry.timer.bottom, "Day advance is below the clock");
-      assert.ok(geometry.speakerInTimer, "Speaker is in the shared timer area");
-      assert.ok(
-        geometry.speaker.top >= geometry.timer.bottom && geometry.speaker.bottom <= action.top,
-        "Speaker is between clock and Next player",
-      );
+      if (view === words.table) {
+        assert.ok(
+          speaker.left >= board.left &&
+            speaker.right <= board.right &&
+            speaker.top >= board.top &&
+            speaker.bottom <= board.bottom,
+          "Table speaker stays on the board",
+        );
+      } else {
+        assert.ok(
+          speaker.top >= geometry.timer.bottom && speaker.bottom <= action.top,
+          "Ledger speaker is between clock and Next player",
+        );
+      }
       assert.ok(geometry.countsInHeader, "Team counts are in the top header");
       assert.ok(
         geometry.counts.left >= geometry.heading.right - 1 &&
@@ -584,7 +601,7 @@ export async function runLedgerScenarios({ page, baseUrl, club, players, api, ev
       );
       assert.ok(action.left >= rail.left && action.right <= rail.right, "Day advance fits rail");
       assert.ok(
-        action.bottom <= utility.bottom && action.bottom <= geometry.viewportHeight,
+        action.bottom <= music.top + 1 && action.bottom <= geometry.viewportHeight,
         "Day advance is not clipped",
       );
       assert.ok(geometry.hit, "Day advance is unobstructed");
@@ -722,23 +739,24 @@ export async function runLedgerScenarios({ page, baseUrl, club, players, api, ev
         const action = box(node);
         return {
           action,
-          name: node.textContent,
+          name: node.getAttribute("aria-label") ?? node.textContent,
           rail: box(document.querySelector(".live-side-panel")),
-          utility: box(document.querySelector("#game-utility-panels")),
+          timer: box(document.querySelector(".timer-panel")),
+          music: box(document.querySelector(".live-side-panel .music-dock")),
           hit: node.contains(
             document.elementFromPoint(action.x + action.width / 2, action.y + action.height / 2),
           ),
         };
       });
       report.geometry.push({ tag, ...geometry });
-      const { action, rail, utility } = geometry;
+      const { action, rail, timer, music } = geometry;
       assert.ok(action.width >= 48 && action.height >= 48, `${tag}: touch size ${geometry.name}`);
       assert.ok(
         action.left >= rail.left && action.right <= rail.right,
         `${tag}: sidebar containment`,
       );
       assert.ok(
-        action.top >= utility.top - 1 && action.bottom <= utility.bottom + 1,
+        action.top >= timer.bottom - 1 && action.bottom <= music.top + 1,
         `${tag}: scroll reachability`,
       );
       assert.ok(geometry.hit, `${tag}: unobstructed ${geometry.name}`);
@@ -933,10 +951,15 @@ export async function runLedgerScenarios({ page, baseUrl, club, players, api, ev
       await seed(night, nightId, "ledger");
       await expectCurrentPeriod(1, "night", true);
       await verifySidebar(`${locale}-night-controls`);
-      const observe = page.locator(".federation-shooting-observation button");
+      const observe = button(
+        locale === "en" ? "Observed multiple shooting" : "Зафиксирована многократная стрельба",
+      );
       await observe.click();
       await button(words.table).click();
-      await expect(page.locator(".timer-advance button")).toHaveCount(0);
+      const shotRow = page.locator(".live-side-panel .timer-advance .phase-action-row");
+      await expect(shotRow.locator("button")).toHaveText(["", ""]);
+      await expect(shotRow.locator("button").first()).toHaveAttribute("aria-pressed", "true");
+      await expect(page.locator(".table-stage .table-advance button")).toHaveCount(0);
       await button(words.ledger).click();
       await expect(observe).toHaveAttribute("aria-pressed", "true");
       await observe.click();
@@ -954,7 +977,13 @@ export async function runLedgerScenarios({ page, baseUrl, club, players, api, ev
       await expect(row(2).locator('.shooter-button[aria-pressed="true"]')).toHaveCount(3);
       assert.deepEqual((await settled({ draft: true })).current.state, draft.current.state);
       await capture(`${locale}-night`);
-      await page.locator(".ledger-advance button").first().click();
+      await page
+        .locator(".ledger-advance")
+        .getByRole("button", {
+          name: locale === "en" ? "Evaluate Mafia shots" : "Определить результат выстрелов мафии",
+          exact: true,
+        })
+        .click();
       await expect
         .poll(async () => (await read()).current.state.game.phase)
         .toBe("night-mafia-result");
@@ -971,8 +1000,19 @@ export async function runLedgerScenarios({ page, baseUrl, club, players, api, ev
         await verifySidebar(tag);
         await capture(tag);
         await button(words.table).click();
-        await expect(page.locator(".timer-advance button, .ledger-phase-bar")).toHaveCount(0);
-        await expect(page.locator(".table-stage .table-advance button").first()).toBeVisible();
+        await expect(page.locator(".ledger-phase-bar")).toHaveCount(0);
+        const liveActions = page.locator(".live-side-panel .timer-advance button");
+        const boardActions = page.locator(".table-stage .table-advance button");
+        if (phase === "finished") {
+          await expect(liveActions).toHaveCount(0);
+          await expect(boardActions.first()).toBeVisible();
+        } else {
+          await expect(boardActions).toHaveCount(0);
+          const paired = ["night-don", "night-sheriff", "best-move"].includes(phase);
+          await expect(liveActions).toHaveCount(paired ? 2 : 1);
+          await expect(liveActions.first()).toBeVisible();
+          await liveActions.first().click({ trial: true });
+        }
         await button(words.ledger).click();
         assert.deepEqual((await settled()).current.state, before.current.state);
         if (phase === "car-crash-decision") {
@@ -987,8 +1027,7 @@ export async function runLedgerScenarios({ page, baseUrl, club, players, api, ev
           await button(words.ledger).click();
           assert.deepEqual((await settled({ draft: true })).current.state, draft.current.state);
           await page.locator(".federation-ballot-tools summary").click();
-          const scroller = page.locator("#game-utility-panels > .panel-reveal-content");
-          await scroller.hover();
+          await corrections.first().hover();
           await page.mouse.wheel(0, 3000);
           await expect(corrections.last()).toBeInViewport();
           await corrections.last().selectOption("yes");
@@ -1003,6 +1042,10 @@ export async function runLedgerScenarios({ page, baseUrl, club, players, api, ev
             afterAction.current.state.events.length,
             beforeAction.current.state.events.length + 1,
           );
+          if (phase === "night-sheriff") {
+            assert.equal(afterAction.current.state.events.at(-1).type, "sheriff.check-skipped");
+            assert.equal(afterAction.current.state.game.phase, "night-resolution");
+          }
         }
         report.cases.push(`${locale}:sidebar-${phase}`);
       }

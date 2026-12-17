@@ -12,12 +12,10 @@ const englishVotingMessages = {
     "Transcribe Yes or No explicitly. Unassigned votes are unknown, not No. These counts remain a draft until the judge accepts the result.",
   noGenericSkip:
     "Federation ballots cannot be skipped by host choice. Only named rule exceptions or disciplinary cancellation may bypass a required ballot.",
-  disciplinaryCancellation:
-    "A disciplinary removal cancels this day’s ballot under the rules. Proceed to night without a voted-out player or farewell speech.",
-  nineThreeRestricted:
-    "Three tied players with nine active: collective lift is unavailable until the third official night is completed AND at least two actual Sheriff checks have been performed. Proceed to night without elimination or farewell speeches.",
-  zeroRoundFive:
-    "Five players tied again on the zero round. No collective-lift ballot is held; proceed to night without elimination or farewell speeches.",
+  whyCancelled: "Why was voting cancelled?",
+  whySkipped: "Why was this vote skipped?",
+  liftThreshold: "How many votes are needed?",
+  normalFinish: "How does voting normally finish?",
   closeDetermined: "Close determined result",
   determinedGuidance:
     "Outcome is determined. Unassigned votes remain uncast; closing does not assign them.",
@@ -63,8 +61,8 @@ const englishVotingMessages = {
   carCrashDecision: "Car-crash decision",
   carCrashResult: "Car-crash result",
   continue: "Continue",
-  eliminateAllPlayers: "Eliminate all players voting",
-  skipExplanation: "Rule-specific skip explanation",
+  eliminateAllPlayers: "Eliminate-all vote",
+  votingSkipped: "Voting skipped",
   eliminateAllSkipped: "Eliminate-all vote skipped",
   eliminateVotes: "{yesVotes} of {eligibleVoters} eliminate votes",
   eliminated: "Eliminated",
@@ -77,12 +75,9 @@ const englishVotingMessages = {
   playersStay: "Players stay",
   redCardCancelled: "A player received a red card, so voting is cancelled for this day.",
   removeAllVote: "Remove {name}'s eliminate-all vote",
-  resolveCarCrash: "Resolve car crash",
   resolveVoting: "Finish voting",
   seat: "Seat {seat}",
   seatWithName: "Seat {seat}: {name}",
-  skipMessage:
-    "All active players are tied. Eliminating everyone would leave no way to determine a winner.",
   skipVoting: "Skip voting",
   voteAs: "Vote as {voter} for {candidate}",
   voteAsEliminateAll: "Vote as {name} to eliminate all car-crash players",
@@ -108,12 +103,10 @@ const russianVotingMessages = {
     "Явно запишите «Да» или «Нет». Нераспределённые голоса неизвестны, а не означают «Нет». Подсчёт остаётся черновиком до принятия результата судьёй.",
   noGenericSkip:
     "Ведущий не может пропустить голосование по своему выбору. Обязательное голосование отменяется только по конкретному исключению правил или дисциплинарному основанию.",
-  disciplinaryCancellation:
-    "Дисциплинарное удаление отменяет голосование этого дня по правилам. Переходите к ночи без выбывшего по голосованию игрока и без прощальной речи.",
-  nineThreeRestricted:
-    "При девяти активных и трёх игроках с равным числом голосов коллективное удаление недоступно, пока не завершена третья официальная ночь И Шериф не выполнил минимум две реальные проверки. Переходите к ночи без удаления и прощальных речей.",
-  zeroRoundFive:
-    "На нулевом круге пять игроков повторно набрали равное число голосов. Голосование за коллективное удаление не проводится; переходите к ночи без удаления и прощальных речей.",
+  whyCancelled: "Почему отменено голосование?",
+  whySkipped: "Почему пропущено голосование?",
+  liftThreshold: "Сколько голосов нужно для подъёма?",
+  normalFinish: "Как обычно завершается голосование?",
   closeDetermined: "Завершить определённый результат",
   determinedGuidance:
     "Исход определён. Нераспределённые голоса остаются неподанными; завершение не распределяет их.",
@@ -159,8 +152,8 @@ const russianVotingMessages = {
   carCrashDecision: "Решение по автокатастрофе",
   carCrashResult: "Результат автокатастрофы",
   continue: "Продолжить",
-  eliminateAllPlayers: "Голосование за удаление всех игроков",
-  skipExplanation: "Основание пропуска по правилам",
+  eliminateAllPlayers: "Голосование за подъём всех",
+  votingSkipped: "Голосование пропущено",
   eliminateAllSkipped: "Голосование за удаление всех пропущено",
   eliminateVotes: "За удаление: {yesVotes} из {eligibleVoters}",
   eliminated: "Удалены",
@@ -173,12 +166,9 @@ const russianVotingMessages = {
   playersStay: "Игроки остаются в игре",
   redCardCancelled: "Игрок получил красную карту, поэтому голосование в этот день отменено.",
   removeAllVote: "Снять голос {name} за удаление всех",
-  resolveCarCrash: "Завершить автокатастрофу",
   resolveVoting: "Завершить голосование",
   seat: "Место {seat}",
   seatWithName: "Место {seat}: {name}",
-  skipMessage:
-    "Все активные игроки набрали одинаковое число голосов. Удаление всех не позволит определить победителя.",
   skipVoting: "Пропустить голосование",
   voteAs: "Проголосовать игроком {voter} за {candidate}",
   voteAsEliminateAll: "Проголосовать игроком {name} за удаление всех участников автокатастрофы",

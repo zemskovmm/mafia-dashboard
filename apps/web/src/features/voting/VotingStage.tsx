@@ -3,16 +3,44 @@ import {
   applyGameEvent,
   beginNight,
   completeCarCrashResult,
+  getCollectiveLiftEligibility,
   resolveVote,
 } from "@mafia/game-domain";
-import type { CanonicalGameEventDraft, GameState } from "@mafia/game-domain";
+import type { CanonicalGameEventDraft, GameState, LegalVotingSkipReason } from "@mafia/game-domain";
 import { useMessages } from "../../i18n/I18nProvider.js";
 import { votingMessages } from "../../i18n/messages/voting.js";
 import { HostBoard } from "../game/HostBoard.js";
 import { usePlayerDisplayName } from "../players/player-display.js";
+import type { RulePassage } from "../rules/rules-types.js";
 
+import { BallotRuling } from "./BallotRuling.js";
 import { FederationBallot } from "./FederationBallot.js";
 import { FederationCollectiveBallot } from "./FederationCollectiveBallot.js";
+
+type Ruling = LegalVotingSkipReason | "host-skipped";
+
+const passages = {
+  "disciplinary-cancellation": { chapter: "discipline", item: 1, sentence: 1 },
+  "all-active": { chapter: "ties", item: 1, sentence: 1 },
+  "nine-three-restricted": { chapter: "ties", item: 2, sentence: 0 },
+  "zero-round-five": { chapter: "ties", item: 2, sentence: 1 },
+  "no-nominees": { chapter: "voting", item: 1, sentence: 0 },
+  "zero-round-sole-nominee": { chapter: "voting", item: 1, sentence: 1 },
+  "host-skipped": { chapter: "voting", item: 2, sentence: 0 },
+} as const satisfies Record<Ruling, RulePassage>;
+
+const votingRuling = (game: GameState): Ruling | undefined => {
+  if (game.phase === "voting-cancelled") {
+    if (game.votingCancellation?.reason === "host-skipped") return "host-skipped";
+    return game.ballotSkipReason ?? "disciplinary-cancellation";
+  }
+  if (game.phase !== "car-crash-skipped" && game.phase !== "car-crash-decision") return;
+  if (game.phase === "car-crash-skipped" && game.ballotSkipReason) return game.ballotSkipReason;
+  // Restored ties can predate an explicit reason. Never re-evaluate a recorded ruling.
+  const eligibility = getCollectiveLiftEligibility(game, game.carCrashSeats ?? []);
+  if (!eligibility.permitted) return eligibility.reason;
+  return game.phase === "car-crash-skipped" ? "all-active" : undefined;
+};
 
 export interface VotingStageProps {
   readonly game: GameState;
@@ -44,7 +72,7 @@ export const VotingStage = ({
   useEffect(() => {
     if (game.phase !== "voting") resolutionSubmittedRef.current = false;
   }, [game.phase]);
-  const allVotesAssigned = (() => {
+  const canResolve = (() => {
     if (game.phase !== "voting") return false;
     try {
       resolveVote(game);
@@ -68,7 +96,7 @@ export const VotingStage = ({
   };
 
   const resolve = () => {
-    if (resolutionSubmittedRef.current || !allVotesAssigned) return;
+    if (resolutionSubmittedRef.current || !canResolve) return;
     const result = resolveVote(game);
     resolutionSubmittedRef.current = true;
     if (onAcceptedEvent !== undefined) {
@@ -110,44 +138,25 @@ export const VotingStage = ({
         hostName={hostName}
         privacyHidden={privacyHidden}
         onFoul={onFoul}
-        canResolve={allVotesAssigned}
+        canResolve={canResolve}
         onResolve={resolve}
       />
     );
   }
 
-  if (game.phase === "voting-cancelled") {
-    const cancellationMessage = t("disciplinaryCancellation");
-    return (
-      <HostBoard
-        onSeatPenalty={onSeatPenalty}
-        hostName={hostName}
-        privacyHidden={privacyHidden}
-        seats={game.players.map((player) => ({
-          playerId: player.id,
-          ...player,
-          name: displayName(player),
-          muted: player.mutePending,
-          inactive: player.status !== "active",
-        }))}
-        onSeatFoul={onFoul}
-        center={
-          <div className="table-vote-center" role="status" aria-label={t("votingCancelled")}>
-            <span className="table-prompt">{t("voting")}</span>
-            <strong>{t("votingCancelled")}</strong>
-            <span className="voting-cancellation-message">{cancellationMessage}</span>
-          </div>
-        }
-        advance={
-          <button type="button" onClick={beginNightFromAcceptedState}>
-            {t("beginNight")}
-          </button>
-        }
-      />
-    );
-  }
-
-  if (game.phase === "car-crash-skipped") {
+  const ruling = votingRuling(game);
+  if (ruling) {
+    const passage = passages[ruling];
+    const status =
+      ruling === "host-skipped"
+        ? t("hostSkipped")
+        : ruling === "disciplinary-cancellation"
+          ? t("votingCancelled")
+          : t(passage.chapter === "ties" ? "eliminateAllSkipped" : "votingSkipped");
+    const question =
+      ruling === "host-skipped"
+        ? t("normalFinish")
+        : t(ruling === "disciplinary-cancellation" ? "whyCancelled" : "whySkipped");
     return (
       <HostBoard
         onSeatPenalty={onSeatPenalty}
@@ -162,33 +171,13 @@ export const VotingStage = ({
           inactive: player.status !== "active",
         }))}
         onSeatFoul={onFoul}
-        center={
-          <div
-            className={"table-vote-center federation-skip-center"}
-            role="status"
-            aria-label={t("carCrashResult")}
-          >
-            <span className="table-prompt">{t("carCrash")}</span>
-            <strong>{t("eliminateAllSkipped")}</strong>
-            <span
-              className={"car-crash-skip-message federation-skip-explanation"}
-              role={"region"}
-              aria-label={t("skipExplanation")}
-            >
-              {t(
-                game.ballotSkipReason === "nine-three-restricted"
-                  ? "nineThreeRestricted"
-                  : game.ballotSkipReason === "zero-round-five"
-                    ? "zeroRoundFive"
-                    : "skipMessage",
-              )}
-            </span>
-          </div>
-        }
+        center={<BallotRuling game={game} status={status} question={question} passage={passage} />}
         advance={
-          <button type="button" onClick={beginNightFromAcceptedState}>
-            {t("beginNight")}
-          </button>
+          game.phase !== "car-crash-decision" && (
+            <button type="button" onClick={beginNightFromAcceptedState}>
+              {t("beginNight")}
+            </button>
+          )
         }
       />
     );

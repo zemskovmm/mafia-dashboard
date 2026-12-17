@@ -1,5 +1,6 @@
 import { applyGameEvent } from "@mafia/game-domain";
 import type { CanonicalGameEventDraft, GameState } from "@mafia/game-domain";
+import { Check, SkipForward } from "lucide-react";
 import { useMessages } from "../../i18n/I18nProvider.js";
 import { federationBestMoveMessages } from "../../i18n/messages/federation-best-move.js";
 import { usePlayerDisplayName } from "../players/player-display.js";
@@ -86,21 +87,24 @@ export const FederationBestMoveStage = ({
         </div>
       }
       advance={
-        <div className="table-advance-options federation-best-actions">
+        <div className="phase-action-row">
           <button
             type="button"
-            disabled={unavailable || !canRecord}
-            onClick={() => accept({ type: "best-move.recorded", payload: {} })}
-          >
-            {t("best.record")}
-          </button>
-          <button
-            type="button"
-            className="secondary"
+            aria-label={t("best.skip")}
+            title={t("best.skip")}
             disabled={unavailable}
             onClick={() => accept({ type: "best-move.skipped", payload: {} })}
           >
-            {t("best.skip")}
+            <SkipForward aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label={t("best.record")}
+            title={t("best.record")}
+            disabled={unavailable || !canRecord}
+            onClick={() => accept({ type: "best-move.recorded", payload: {} })}
+          >
+            <Check aria-hidden="true" />
           </button>
         </div>
       }

@@ -12,6 +12,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect } from "@playwright/test";
+import { ruleReferenceEmojis } from "../apps/web/src/features/rules/rule-references.ts";
 import {
   applyGameEvent,
   beginNight,
@@ -276,47 +277,82 @@ export async function openPlayerPenalty(page, seat, { locale = "en", input = "po
   return { dialog, card };
 }
 
+export function expectedBallotAction(game) {
+  assert.equal(game.phase, "voting");
+  const index = game.turnOrder.indexOf(game.ballot.selectedCandidateSeat);
+  assert.ok(index >= 0, "Selected nominee is in the ballot order");
+  try {
+    resolveVote(game);
+    return "Finish voting";
+  } catch {
+    return index + 1 < game.turnOrder.length ? "Next candidate" : null;
+  }
+}
+
 export function tableActionCheck(page) {
   const slots = new Map();
-  return async (name, slot = "primary") => {
-    const button = page
-      .locator(".round-table .table-advance")
-      .getByRole("button", { name, exact: true });
-    await expect(button).toBeVisible();
-    const bounds = await button.evaluate((element) => {
-      const table = element.closest(".round-table").getBoundingClientRect();
-      const workspace = element.closest(".table-workspace").getBoundingClientRect();
-      const box = element.getBoundingClientRect();
-      // The two shooting controls together occupy the normal primary slot.
-      const observation = element
-        .closest(".table-advance")
-        .querySelector(".federation-shooting-observation button");
-      const left = observation?.getBoundingClientRect() ?? box;
-      if (
-        observation &&
-        (left.right >= box.left ||
-          Math.abs(left.width - box.width) >= 1 ||
-          left.top !== box.top ||
-          left.height !== box.height ||
-          Math.min(left.width, box.width) < 48)
-      ) {
-        throw new Error("Shooting controls must share one row with equal, separate touch targets");
+  return async (...names) => {
+    const advance = page.locator(".live-side-panel .timer-advance");
+    await expect(page.locator(".table-stage .table-advance button")).toHaveCount(0);
+    const row = names.length > 1 ? advance.locator(".phase-action-row") : advance;
+    const buttons = row.locator("button");
+    await expect(buttons).toHaveCount(names.length);
+    for (const [index, name] of names.entries()) {
+      const button = buttons.nth(index);
+      await expect(button).toBeVisible();
+      await expect(button).toHaveAccessibleName(name);
+      await expect(button).toHaveText(names.length === 1 ? name : "");
+      if (names.length === 1) await expect(button).toBeEnabled();
+      else {
+        const title =
+          name === "Reset shot assignments"
+            ? "Clear targets and exit observation mode. Recorded shots are kept."
+            : name;
+        await expect(button).toHaveAttribute("title", title);
       }
-      return {
-        x: left.x - table.x,
-        y: box.y - table.y,
-        workspaceY: box.y - workspace.y,
-        width: box.right - left.x,
-        height: box.height,
-      };
-    });
-    assert.ok(bounds.width >= 48 && bounds.height >= 48, `${name} touch target`);
+    }
+    const boxes = await buttons.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const box = node.getBoundingClientRect();
+        const rail = node.closest(".live-side-panel").getBoundingClientRect();
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return {
+          ...box.toJSON(),
+          inside:
+            box.left >= rail.left &&
+            box.right <= rail.right &&
+            box.top >= rail.top &&
+            box.bottom <= rail.bottom,
+          hit: node.matches(":disabled") || node.contains(hit),
+        };
+      }),
+    );
+    const first = boxes[0];
+    for (const [index, box] of boxes.entries()) {
+      assert.ok(
+        box.inside && box.hit && box.width >= 48 && box.height >= 48,
+        `${names[index]} touch target`,
+      );
+      if (index > 0) {
+        assert.ok(box.left > boxes[index - 1].right, "Separate left-to-right actions");
+        for (const key of ["width", "height", "top"])
+          assert.ok(Math.abs(box[key] - first[key]) < 1, `Equal action row ${key}`);
+      }
+    }
+    const bounds = {
+      left: first.left,
+      top: first.top,
+      right: boxes.at(-1).right,
+      height: first.height,
+    };
+    // The strip has a separate shooter selector above its three icon actions.
+    const slot = JSON.stringify([page.viewportSize(), names.length === 3]);
     if (!slots.has(slot)) slots.set(slot, bounds);
     const expected = slots.get(slot);
     for (const [key, value] of Object.entries(bounds)) {
       assert.ok(
         Math.abs(value - expected[key]) < 1,
-        `${name}: ${slot} slot ${key} moved from ${expected[key]} to ${value}`,
+        `${names.join(" / ")}: sidebar ${key} moved from ${expected[key]} to ${value}`,
       );
     }
   };
@@ -455,16 +491,24 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
           });
         const frames = [read()];
         button.click();
-        const start = performance.now();
+        let start = performance.now();
         let reversed = false;
         do {
           await new Promise(requestAnimationFrame);
-          frames.push(read());
-          if (reverse && !reversed && performance.now() - start >= 100) {
+          const frame = read();
+          frames.push(frame);
+          // A slow first paint can consume 100ms before the transition has even started.
+          if (
+            reverse &&
+            !reversed &&
+            frame.some((s, i) => s.active !== frames[0][i].active && s.light > 0 && s.light < 1)
+          ) {
             button.click();
             reversed = true;
+            start = performance.now();
           }
         } while (performance.now() - start < 550);
+        if (reverse && !reversed) throw new Error("No in-flight frame for reversal");
         return frames;
       },
       { reverse },
@@ -474,6 +518,7 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
     const changed = first.flatMap((before, index) => {
       const samples = frames.map((frame) => frame[index]);
       if (!samples.some((sample) => sample.active !== before.active)) return [];
+      if (reverse) assert.equal(last[index].active, before.active, "Reversal restores emphasis");
       if (!reduced) {
         assert.ok(
           samples.some((s) => s.scale > 0.88 && s.scale < 1.2 && s.scale !== 1),
@@ -670,7 +715,7 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
     await page.screenshot({ path: file, animations: "disabled" });
     const geometry = await page.locator(".game-shell").evaluate((shell) => {
       const title = shell.querySelector(".game-header h1").getBoundingClientRect();
-      const controls = [...shell.querySelectorAll(".table-advance button")].map((b) => {
+      const controls = [...document.querySelectorAll(".table-advance button")].map((b) => {
         const r = b.getBoundingClientRect();
         return {
           label: b.getAttribute("aria-label") ?? b.textContent.trim(),
@@ -811,6 +856,7 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
     assert.equal(Object.hasOwn(planning.current.state.game, "rulesEdition"), false);
     await expect(page.locator(".game-header")).not.toContainText("MAFGAME");
     await assertTableCorners(page);
+    await checkAction("Mafia asleep");
     await page.getByRole("button", { name: "Mafia asleep", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "Night one · Sheriff greeting", exact: true }),
@@ -853,7 +899,10 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
     assert.equal((await settled(page, api)).current.state.game.phase, "mafia-planning");
     await page.getByRole("button", { name: "Mafia asleep", exact: true }).click();
     await settled(page, api);
+    await checkAction("Begin round zero");
     await page.getByRole("button", { name: "Begin round zero", exact: true }).click();
+    await checkAction("Next player");
+    await expect(page.locator(".table-center .day-center-stack")).toBeVisible();
     const fresh = await saveReplay(page, api, "fresh-opening", width, height);
     await expect(page.locator(".is-sheriff-highlight")).toHaveCount(0);
     assert.equal(fresh.env.current.state.game.phase, "day");
@@ -880,8 +929,13 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
     await timer.tap();
     await expect(timer).toHaveAttribute("aria-label", "Resume timer");
     await page.getByRole("button", { name: "Start 30 second timer", exact: true }).tap();
-    await timer.tap();
-    await timer.tap();
+    // Measure once; two locator actionability checks can exceed the double-tap window.
+    await expect(timer).toHaveAttribute("aria-label", "Pause timer");
+    const face = await timer.boundingBox();
+    assert.ok(face);
+    const tapFace = () => page.touchscreen.tap(face.x + face.width / 2, face.y + face.height / 2);
+    await tapFace();
+    await tapFace();
     await expect(timer.locator("strong")).toHaveText("00");
     await expect(timer).toBeDisabled();
     await page.getByRole("button", { name: "Start 20 second timer", exact: true }).tap();
@@ -1191,21 +1245,14 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
     assert.equal(unvotedStyle.scale, 1);
     assert.equal(unvotedStyle.opacity, 1);
     row.screenshots.push(await capture(page, "current-voters-first", width, height));
-    const nextBox = await page
-      .getByRole("button", { name: "Next candidate", exact: true })
-      .boundingBox();
-    const finishBox = await page
-      .getByRole("button", { name: "Finish voting", exact: true })
-      .boundingBox();
-    assert.ok(
-      finishBox.y - (nextBox.y + nextBox.height) >= 11,
-      "Separate voting actions by at least the card-action gap",
-    );
+    await checkAction("Next candidate");
+    await expect(page.getByRole("button", { name: "Next candidate", exact: true })).toBeEnabled();
     const lastRow = order.getByRole("button", { name: `#5 ${display(day, 5)}`, exact: true });
     const hitBox = await lastRow.boundingBox();
     const rowBox = await lastRow.locator("..").boundingBox();
     assert.ok(Math.abs(hitBox.width - rowBox.width) < 3, "Whole row is the touch target");
     await page.touchscreen.tap(hitBox.x + hitBox.width - 6, hitBox.y + hitBox.height / 2);
+    await checkAction("Finish voting");
     await expect(voted).not.toHaveClass(/is-current/);
     const priorStyle = await cardPresentation(voted);
     assert.equal(priorStyle.scale, 0.88, "Other candidate voters retain their smaller appearance");
@@ -1287,8 +1334,16 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
       corrected.current.state.game.voteAssignments,
     );
     replay(restoredCorrection.current.state);
+    // 6–3 with one uncast is conclusive. At 5–3 two uncast votes could still tie.
+    await checkAction("Finish voting");
+    await expect(page.getByRole("button", { name: "Finish voting", exact: true })).toBeEnabled();
+    await page
+      .getByRole("button", { name: `${display(day, 9)} voted for seat 5`, exact: true })
+      .click();
+    await expect(page.locator(".live-side-panel .timer-advance button")).toHaveCount(0);
     await order.getByRole("button", { name: `#4 ${display(day, 4)}`, exact: true }).focus();
     await page.keyboard.press("Space");
+    await checkAction("Next candidate");
     assert.equal((await settled(page, api)).current.state.game.ballot.selectedCandidateSeat, 4);
     await expect(voted).toHaveClass(/is-current/);
     assert.equal((await cardPresentation(voted)).scale, 1.2);
@@ -1391,11 +1446,12 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
     await expect(sheet).toBeHidden();
     await expectReturn(toolsToggle, "Native dialog Escape after acceptance");
     await checkAction("Next candidate");
-    await checkAction("Finish voting", "secondary");
     await page.getByRole("button", { name: "Next candidate", exact: true }).click();
     await expect(page.getByRole("button", { name: "Next candidate", exact: true })).toHaveCount(0);
-    await checkAction("Finish voting", "secondary");
+    await checkAction("Finish voting");
     const accepted = await settled(page, api);
+    assert.equal(accepted.current.state.game.phase, "voting");
+    assert.equal(branch(accepted.current.state).at(-1).type, "voting.candidate-selected");
     replay(accepted.current.state);
     assert.deepEqual(
       accepted.current.state.game.voteAssignments,
@@ -1457,12 +1513,17 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
           name: locale === "en" ? "Removal rule" : "Пункт удаления",
           exact: true,
         });
-        const options = await rule.locator("option").allTextContents();
+        const options = await rule
+          .locator("option")
+          .evaluateAll((nodes) =>
+            nodes.map((node) => ({ value: node.value, label: node.textContent })),
+          );
         assert.equal(options.length, 14);
-        for (const option of options.slice(1)) {
-          const [number, description] = option.split(" · ");
-          assert.match(number, /^6\.2\.(?:[1-9]|1[0-3])$/);
-          assert.ok(description.trim().split(/\s+/).length <= 2);
+        for (const [index, { value, label }] of options.slice(1).entries()) {
+          assert.equal(value, `6.2.${index + 1}`);
+          const [reference, description] = label.split(" · ");
+          assert.equal(reference, `${ruleReferenceEmojis[value]} ${value}`);
+          assert.ok(description.trim() && description.trim().split(/\s+/).length <= 2);
         }
         await rule.selectOption("6.2.2");
         // Upward discipline derives timing from the actual displayed phase.
@@ -1505,7 +1566,8 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
           .getByRole("button", { name: view === "table" ? "Table" : "Ledger", exact: true })
           .click();
         const decision = page.getByRole("status", { name: "Car-crash decision", exact: true });
-        const finish = page.getByRole("button", { name: "Resolve car crash", exact: true });
+        const finish = page.getByRole("button", { name: "Finish voting", exact: true });
+        if (view === "table") await checkAction("Finish voting");
         const voter = (seat) =>
           page.getByRole("button", {
             name: `Vote as ${display(collective, seat)} to eliminate all car-crash players`,
@@ -1584,6 +1646,49 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
     await seed(page, api, checkpoint(beginNight(day), template, shotsId), shotsId);
     const target = day.players.find((p) => p.role === "citizen").seat;
     const shooter = day.players.find((p) => p.team === "black").seat;
+    const shootingLayout = async (value) => {
+      await page.getByRole("button", { name: "Open Manage menu", exact: true }).click();
+      await enterManageSection(page, "appearance");
+      await page.getByRole("combobox", { name: "Mafia shooting layout" }).selectOption(value);
+      await page.getByRole("button", { name: "Close Manage menu", exact: true }).click();
+    };
+    const beforeLayouts = (await settled(page, api)).current.state;
+    const targetName = display(day, target);
+    const assignOne = `Assign shooter ${shooter} to target ${targetName}`;
+    const removeOne = `Remove shooter ${shooter} from target ${targetName}`;
+    const shotActions = ["Observed multiple shooting", "Evaluate Mafia shots"];
+    await shootingLayout("strip");
+    const strip = page
+      .locator(".live-side-panel .timer-advance")
+      .getByRole("group", { name: "Shooter strip" });
+    await expect(strip.getByRole("button")).toHaveCount(4);
+    await checkAction("Reset shot assignments", ...shotActions);
+    await strip.getByRole("button", { name: `Select shooter #${shooter}`, exact: true }).click();
+    await page.getByRole("button", { name: assignOne, exact: true }).click();
+    await expect(page.getByRole("button", { name: removeOne, exact: true })).toHaveAttribute(
+      "aria-description",
+      `Assigned shooter #${shooter}`,
+    );
+    await page.getByRole("button", { name: "Reset shot assignments" }).click();
+    await expect(strip.getByRole("button", { name: "Select all shooters" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await shootingLayout("focus");
+    await expect(strip).toHaveCount(0);
+    await checkAction(...shotActions);
+    const choose = `Choose shooters for ${targetName}`;
+    await page.getByRole("button", { name: choose, exact: true }).click();
+    const choices = page.getByRole("group", { name: choose, exact: true });
+    await expect(choices.getByRole("button")).toHaveCount(4);
+    await choices.getByRole("button", { name: assignOne, exact: true }).click();
+    await shootingLayout("original");
+    const originalShot = page.locator(".seat-actions").getByRole("button", { name: removeOne });
+    await expect(originalShot).toHaveAttribute("aria-pressed", "true");
+    await originalShot.click();
+    const afterLayouts = (await settled(page, api)).current.state;
+    assert.deepEqual(afterLayouts.game.shotAssignments, beforeLayouts.game.shotAssignments);
+    assert.deepEqual(afterLayouts.events, beforeLayouts.events, "Layout edits stay provisional");
     await page
       .getByRole("button", {
         name: `Assign all Mafia shots to ${display(day, target)}`,
@@ -1594,7 +1699,7 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
     const shotButton = (seat) =>
       page
         .locator(`.seat-anchor[data-seat="${seat}"] .shooter-button`)
-        .filter({ hasText: new RegExp(`^#${shooter}$`) });
+        .filter({ hasText: new RegExp(`^#${shooter}(?:\\+\\d+)?$`) });
     const appearance = async (button) => {
       await page.mouse.move(0, 0);
       return button.evaluate(async (element) => {
@@ -1624,8 +1729,7 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
     assert.notEqual(activeMode.shadow, "none");
     assert.notEqual(activeMode.border, inactiveMode.border);
     assert.deepEqual(activeMode.size, inactiveMode.size);
-    await expect(page.locator(".table-advance button")).toHaveText(["", ""]);
-    await checkAction("Evaluate Mafia shots");
+    await checkAction("Observed multiple shooting", "Evaluate Mafia shots");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     assert.equal((await settled(page, api)).current.state.game.shotObservations, undefined);
     const extra = page.getByRole("button", {
@@ -1651,6 +1755,8 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
     await expect(shotButton(target)).toHaveClass(/has-additional-shots/);
     await expect(shotButton(otherTarget)).toHaveClass(/has-additional-shots/);
     await expect(shotButton(otherTarget)).not.toHaveClass(/is-selected/);
+    await expect(shotButton(target).locator(".additional-shot-count")).toHaveText("+4");
+    await expect(shotButton(otherTarget).locator(".additional-shot-count")).toHaveText("+1");
     await expect(page.locator(".has-additional-shots")).toHaveCount(2);
     const repeatedShot = await appearance(shotButton(target));
     const additionalShot = await appearance(shotButton(otherTarget));
@@ -1694,8 +1800,10 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
       await page.keyboard.press("Space");
       await expect(russianMode).toHaveAttribute("aria-pressed", "true");
       assert.equal((await appearance(russianMode)).shadow, activeMode.shadow);
-      await expect(page.locator(".table-advance button")).toHaveText(["", ""]);
-      await checkAction("Определить результат выстрелов мафии");
+      await checkAction(
+        "Зафиксирована многократная стрельба",
+        "Определить результат выстрелов мафии",
+      );
       await expect(shotButton(otherTarget)).toHaveAttribute(
         "aria-description",
         "Дополнительных выстрелов: 1",
@@ -1708,6 +1816,9 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
     await page.getByRole("button", { name: "Evaluate Mafia shots", exact: true }).click();
     const missed = await saveReplay(page, api, "multiple-shots-miss", width, height);
     assert.equal(missed.env.current.state.game.nightResult.kind, "miss");
+    await expect(page.getByRole("status", { name: "Mafia missed", exact: true })).toContainText(
+      "No player died",
+    );
     await page.getByRole("button", { name: "Open developer menu", exact: true }).click();
     await expect(page.getByRole("button", { name: "Enable dev mode", exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Open Manage menu", exact: true }).click();
@@ -1826,29 +1937,46 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
           exact: true,
         })
         .click();
-      await checkAction("Evaluate Mafia shots");
+      await checkAction("Observed multiple shooting", "Evaluate Mafia shots");
       await page.getByRole("button", { name: "Evaluate Mafia shots", exact: true }).click();
       await checkAction("Continue night");
       await page.getByRole("button", { name: "Continue night", exact: true }).click();
-      await checkAction("Skip Don check", "secondary");
+      const confirmCheck = async (role, seat) => {
+        const label = `${role} check`;
+        await checkAction(`Skip ${label}`, label);
+        const confirm = page.getByRole("button", { name: label, exact: true });
+        await expect(confirm).toBeDisabled();
+        const before = await settled(page, api);
+        const card = page.getByRole("button", {
+          name: `${label} ${display(day, seat)}`,
+          exact: true,
+        });
+        await card.click();
+        await expect(card).toHaveAttribute("aria-pressed", "true");
+        await expect(confirm).toBeEnabled();
+        assert.deepEqual(
+          (await read(page)).current.state,
+          before.current.state,
+          "Selection is local",
+        );
+        await checkAction(`Skip ${label}`, label);
+        await confirm.click();
+        const result = page.getByRole("status", { name: `${label} result`, exact: true });
+        await expect(result).toContainText(`${role} checked #${seat} · ${display(day, seat)}`);
+      };
       const sheriff = day.players.find((p) => p.role === "sheriff").seat;
       const black = day.players.find((p) => p.role === "mafia").seat;
       // Keep one edge-seat check deterministic: transformed focus must not scroll the table.
       const donTarget = count === 2 ? 2 : sheriff;
-      await page
-        .getByRole("button", { name: `Don check ${display(day, donTarget)}`, exact: true })
-        .click();
+      await confirmCheck("Don", donTarget);
       await expect(
         page.getByText(`Read back #${donTarget}, then show the result.`, { exact: true }),
       ).toBeVisible();
       row.screenshots.push(await capture(page, `best-${count}-don-readback`, width, height));
       await checkAction("Proceed to Sheriff check");
       await page.getByRole("button", { name: "Proceed to Sheriff check", exact: true }).click();
-      await checkAction("Skip Sheriff check", "secondary");
       const checkSeat = count === 0 ? victim : black;
-      await page
-        .getByRole("button", { name: `Sheriff check ${display(day, checkSeat)}`, exact: true })
-        .click();
+      await confirmCheck("Sheriff", checkSeat);
       await expect(
         page.getByText(
           `Read back #${checkSeat}. ${count === 0 ? "Red — thumb up." : "Black — thumb down."}`,
@@ -1858,18 +1986,20 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
       row.screenshots.push(await capture(page, `best-${count}-sheriff-readback`, width, height));
       await checkAction("Continue night");
       await page.getByRole("button", { name: "Continue night", exact: true }).click();
-      await checkAction("Record Best Move");
-      await page.getByRole("button", { name: "Record Best Move", exact: true }).click();
+      await checkAction("Skip Best Move", "Record Best Move");
+      const entered = branch((await settled(page, api)).current.state);
+      assert.deepEqual(
+        entered.slice(-2).map(({ type, payload }) => [type, payload.to]),
+        [
+          ["phase.changed", "night-resolution"],
+          ["phase.changed", "best-move"],
+        ],
+      );
+      await expect(page.getByRole("button", { name: "Skip Best Move", exact: true })).toBeEnabled();
       const selections = day.players
         .filter((p) => p.seat !== victim)
         .slice(0, count)
         .map((p) => p.seat);
-      await expect(page.locator(".table-advance button")).toHaveText([
-        "Record Best Move",
-        "Skip Best Move",
-      ]);
-      await checkAction("Record Best Move");
-      await checkAction("Skip Best Move", "secondary");
       await expect(page.locator(".table-stage input, .table-stage select")).toHaveCount(0);
       for (const n of selections) {
         await page
@@ -1938,7 +2068,10 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
     }
 
     api.clean();
-    assert.equal(row.scenarios.length, 12 + 3 + 6);
+    // Ten individual journeys, two locales, four counts in both views and two Best Move paths.
+    const scenarioNames = row.scenarios.map(({ name }) => name);
+    assert.equal(row.scenarios.length, 22);
+    assert.equal(new Set(scenarioNames).size, row.scenarios.length, "Duplicate scenario");
     assert.deepEqual(row.geometryFailures, [], "No primary-control overflow");
     assert.ok(row.nativeDialogCases.length >= 4, "Native Escape/Close dismissal cases retained");
     console.log(

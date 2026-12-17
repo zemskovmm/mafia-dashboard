@@ -44,16 +44,15 @@ export const NightShootingObservation = ({
   const { t } = useMessages(nightMessages);
   const label = t("night.multipleShooting");
   return (
-    <div className="federation-shooting-observation">
-      <button
-        type="button"
-        aria-pressed={active}
-        aria-label={iconOnly ? label : undefined}
-        title={iconOnly ? label : undefined}
-        onClick={onToggle}
-      >
-        {iconOnly ? <ShotTargetIcon variant="miss" /> : label}
-      </button>
-    </div>
+    <button
+      type="button"
+      className="federation-shooting-observation"
+      aria-pressed={active}
+      aria-label={label}
+      title={label}
+      onClick={onToggle}
+    >
+      {iconOnly ? <ShotTargetIcon variant="miss" /> : label}
+    </button>
   );
 };

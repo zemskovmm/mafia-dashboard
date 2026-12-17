@@ -3,6 +3,7 @@ import { useI18n, useMessages } from "../../i18n/I18nProvider.js";
 import { rulesReaderMessages } from "../../i18n/messages/rules-reader.js";
 import { FederationJudgeDialog } from "../game/FederationJudgeDialog.js";
 import type { RuleReferenceId } from "./rule-references.js";
+import type { RulePassage } from "./rules-types.js";
 import { loadRulesBookContent, prepareRulesBook } from "./rules-book-loading.js";
 
 /** Optional enhanced assets only. Caller owns requested-policy, deadline and cancellation. */
@@ -56,10 +57,12 @@ class BookBoundary extends Component<
 export const RulesBookHost = ({
   open,
   rule,
+  passage,
   onClose,
 }: {
   readonly open: boolean;
   readonly rule?: RuleReferenceId;
+  readonly passage?: RulePassage;
   readonly onClose: () => void;
 }) => {
   const { locale } = useI18n();
@@ -85,7 +88,7 @@ export const RulesBookHost = ({
       }
     >
       <Suspense fallback={<BookStatus open={open} onClose={onClose} />}>
-        <Book open={open} locale={locale} rule={rule} onClose={onClose} />
+        <Book open={open} locale={locale} rule={rule} passage={passage} onClose={onClose} />
       </Suspense>
     </BookBoundary>
   );

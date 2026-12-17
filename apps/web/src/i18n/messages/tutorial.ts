@@ -42,7 +42,7 @@ const en = {
     "After the current turn, use “{action}” when enabled. The last speaker’s action follows this day’s nominations and may begin voting or night. The tutorial never advances the turn.",
   nomineeTitle: "Choose the current nominee",
   nomineeBody:
-    "Select the current nominee in the Voting order panel beside the table. This sets the recipient of voter-card taps; the tutorial never changes the selection. If the panel is collapsed, use this example without opening it.",
+    "Select a nominee in Voting order in the sidebar. This sets the recipient of voter-card taps; the tutorial never changes the selection.",
   voteTitle: "Record or correct votes",
   voteBody:
     "Tap an eligible voter card to record, clear or reassign its vote for the selected candidate. These taps correct the host’s transcription, not a participant’s physical vote. Reviewed or disabled entries cannot be changed here.",
@@ -51,7 +51,7 @@ const en = {
     "Next candidate follows nomination order. Deliberately selecting the last candidate assigns remaining votes. Merely reading this guide never selects a candidate or refills a cleared vote.",
   finishTitle: "Finish voting explicitly",
   finishBody:
-    "Use Finish voting only when enabled: the ballot must be fully recorded or mathematically conclusive. Next candidate is not completion. A disabled action must wait for the permitted count or review.",
+    "Next candidate changes to Finish voting when the ballot is complete or mathematically conclusive. Press it to finish. Changing candidates alone never ends the vote.",
   disputeTitle: "Voting is paused for external review",
   disputeBody:
     "Candidate progression and completion are suspended during a technical dispute. The judge must review the external recording and accept the final ruling through the ballot review tools. This guide cannot resolve the dispute.",
@@ -69,19 +69,19 @@ const en = {
     "Use the enabled count-completion button after the physical count, even with zero supporting hands. Untouched voters remain unobserved; the tutorial does not manufacture No votes or complete the count.",
   cancelledTitle: "Voting is cancelled",
   cancelledBody:
-    "Read the visible cancellation status. There is no ordinary ballot to transcribe here. Use the enabled continuation to begin night when the host is ready.",
+    "There is no ordinary ballot to record. Use ? beside the status to read the rule, or continue to night from the sidebar when ready.",
   skippedTitle: "The collective ballot is skipped",
   skippedBody:
-    "Read the on-screen reason for skipping this collective ballot. Do not record a lift here. The enabled continuation proceeds to night.",
+    "Use ? beside the status to read why this vote was skipped. Do not record a lift here. Continue to night from the sidebar.",
   ballotResultTitle: "Read the accepted ballot result",
   ballotResultBody:
     "The table shows the accepted collective result. Review it, then use the enabled continuation. This is a result screen, not an open ballot.",
   planningTitle: "Mafia agreement",
   planningBody:
-    "Give Mafia 60 seconds to agree on target order. Confirm Mafia is asleep with the table’s advance button when ready. This opening prompt does not record shooting targets.",
+    "Give Mafia 60 seconds to agree on target order. Confirm Mafia is asleep in the sidebar when ready. This opening prompt does not record shooting targets.",
   sleepTitle: "Confirm Mafia is asleep",
   sleepBody:
-    "Follow the current opening prompt, then use the table’s advance button to begin the separate Sheriff greeting. Nothing advances automatically.",
+    "Follow the opening prompt, then use the sidebar to begin the separate Sheriff greeting. Nothing advances automatically.",
   openingTitle: "Continue the opening",
   openingBody:
     "This restored opening step remains explicitly continuable. Follow its visible prompt and use the enabled advance button; this is not an ordinary-night check.",
@@ -95,7 +95,7 @@ const en = {
   shotsBody:
     "Tap a target card to assign all eligible shooters, or a numbered shooter control to assign just that shooter. Retap clears that assignment; another target corrects it. All seated targets remain available. An unassigned shooter has no recorded shot.",
   stripShotsBody:
-    "Choose a shooter in the strip or select All, then tap a target card. Tap again to clear or tap another card to change targets. The reset arrow clears assignments, selects All and exits observation mode. It keeps recorded shots.",
+    "Choose a shooter in the sidebar strip or select All, then tap a target card. Tap again to clear or tap another card to change targets. The reset arrow clears assignments, selects All and exits observation mode. It keeps recorded shots.",
   focusShotsBody:
     "Tap a card to reveal its shooters. Choose All or a shooter number to assign a shot. Tap the same choice to clear it. Tap the card again to close the choices without changing shots.",
   stripObservationBody:
@@ -116,10 +116,10 @@ const en = {
     "Review the result already displayed on the table. Use the enabled continuation when required announcements are complete. The guide does not repeat private assignments or start another count.",
   donTitle: "Choose a Don-check target",
   donBody:
-    "During the ten-second window, tap a seated target to check for Sheriff. Inactive targets remain available. The actual live eligibility controls whether this check can be performed; reading help never selects a target.",
+    "During the ten-second window, tap a seated target to check for Sheriff, then confirm on the right in the sidebar. Inactive targets remain available. Reading help never selects a target.",
   sheriffTitle: "Choose a Sheriff-check target",
   sheriffBody:
-    "During the ten-second window, tap a seated target to check alignment. Inactive targets remain available. The actual live eligibility controls whether this check can be performed; reading help never selects a target.",
+    "During the ten-second window, tap a seated target to check alignment, then confirm on the right in the sidebar. Inactive targets remain available. Reading help never selects a target.",
   checkUnavailableTitle: "Check unavailable",
   checkUnavailableBody:
     "This check is unavailable under the live eligibility state. Target selection is disabled. Follow only an enabled Skip action if one is offered; the guide cannot grant a check.",
@@ -133,7 +133,7 @@ const en = {
     "Read back the selected seat and privately show the existing result: red is thumb up, black is thumb down. No target identity or live answer is copied here. Use the enabled continuation after the check.",
   resolutionTitle: "Complete the night",
   resolutionBody:
-    "Follow the current result and required announcements, then use the enabled advance action to record Best Move or announce morning as offered. The tutorial never announces, checks or advances anything.",
+    "Read the result and make the required announcements. Eligible Best Move opens directly: choose three other players and record on the right, or skip on the left. Otherwise use the sidebar to announce morning.",
 } as const;
 export type TutorialMessageKey = keyof typeof en;
 
@@ -181,7 +181,7 @@ export const tutorialMessages: FeatureMessages<TutorialMessageKey> = {
       "После текущей речи нажмите «{action}», когда кнопка доступна. Действие последнего выступающего зависит от выставлений: далее голосование или ночь. Подсказки не завершают ход.",
     nomineeTitle: "Выберите текущего кандидата",
     nomineeBody:
-      "Выберите текущего кандидата в панели «Порядок голосования» рядом со столом. Это получатель голосов при нажатии карточек; подсказки не меняют выбор. Если панель свёрнута, изучите пример, не открывая её.",
+      "Выберите кандидата в разделе «Порядок голосования» на боковой панели. Нажатия на карточки записывают голоса за него. Подсказки не меняют выбор.",
     voteTitle: "Запишите или исправьте голоса",
     voteBody:
       "Нажмите на доступную карточку голосующего, чтобы записать, убрать или переназначить голос текущему кандидату. Это исправление записи ведущего, а не физического голоса участника. Проверенные и недоступные записи здесь не меняются.",
@@ -190,7 +190,7 @@ export const tutorialMessages: FeatureMessages<TutorialMessageKey> = {
       "«Следующий кандидат» следует порядку выставления. Явный выбор последнего кандидата назначает оставшиеся голоса. Чтение подсказок не выбирает кандидата и не восстанавливает снятые голоса.",
     finishTitle: "Завершите голосование явно",
     finishBody:
-      "Нажмите «Завершить голосование», только когда кнопка доступна: голоса должны быть записаны полностью или результат математически определён. Следующий кандидат не завершает голосование. Недоступное действие ждёт допустимого подсчёта или проверки.",
+      "Когда все голоса записаны или результат математически определён, вместо «Следующий кандидат» появится «Завершить голосование». Нажмите эту кнопку для завершения. Смена кандидата не завершает голосование.",
     disputeTitle: "Голосование приостановлено для проверки",
     disputeBody:
       "При техническом споре переход по кандидатам и завершение приостановлены. Судья просматривает внешнюю запись и принимает итоговое решение через инструменты проверки голосования. Подсказки не разрешают спор.",
@@ -208,19 +208,19 @@ export const tutorialMessages: FeatureMessages<TutorialMessageKey> = {
       "После физического подсчёта нажмите доступную кнопку завершения, даже если рук за подъём нет. Нетронутые голоса остаются ненаблюдавшимися: подсказки не записывают за них Нет и не завершают подсчёт.",
     cancelledTitle: "Голосование отменено",
     cancelledBody:
-      "Прочитайте показанный статус отмены. Обычного голосования для записи здесь нет. Когда ведущий готов, доступное продолжение начинает ночь.",
+      "Обычного голосования для записи здесь нет. Нажмите «?» рядом со статусом, чтобы прочитать правило, или начните ночь с боковой панели.",
     skippedTitle: "Общее голосование пропущено",
     skippedBody:
-      "Прочитайте причину пропуска на экране. Подъём здесь не записывается. Доступная кнопка продолжения ведёт к ночи.",
+      "Нажмите «?» рядом со статусом, чтобы узнать причину пропуска. Подъём здесь не записывается. Начните ночь с боковой панели.",
     ballotResultTitle: "Прочитайте принятый итог голосования",
     ballotResultBody:
       "На столе показан принятый итог общего голосования. Проверьте его и нажмите доступную кнопку продолжения. Это экран результата, а не открытое голосование.",
     planningTitle: "Договорённость мафии",
     planningBody:
-      "Дайте мафии 60 секунд договориться о порядке целей. Когда она готова, подтвердите, что мафия уснула, кнопкой продолжения. Этот начальный этап не записывает выстрелы.",
+      "Дайте мафии 60 секунд договориться о порядке целей. Затем на боковой панели подтвердите, что мафия уснула. На этом этапе выстрелы не записываются.",
     sleepTitle: "Подтвердите, что мафия уснула",
     sleepBody:
-      "Следуйте текущей начальной подсказке, затем кнопкой продолжения начните отдельное знакомство Шерифа. Ничего не переходит дальше автоматически.",
+      "Следуйте начальной подсказке, затем на боковой панели начните отдельное знакомство Шерифа. Ничего не переходит дальше автоматически.",
     openingTitle: "Продолжите начало игры",
     openingBody:
       "Этот восстановленный начальный этап продолжается явно. Следуйте показанной инструкции и доступной кнопке продолжения: это не обычная ночная проверка.",
@@ -255,10 +255,10 @@ export const tutorialMessages: FeatureMessages<TutorialMessageKey> = {
       "Проверьте уже показанный на столе результат. Продолжайте доступной кнопкой после обязательных объявлений. Подсказки не повторяют закрытые назначения и не начинают новый подсчёт.",
     donTitle: "Выберите цель проверки Дона",
     donBody:
-      "В десятисекундное окно нажмите на сидящего игрока для проверки на Шерифа. Неактивные цели тоже доступны. Возможность проверки определяется текущим состоянием игры; чтение подсказок цель не выбирает.",
+      "В течение десяти секунд выберите игрока для проверки на Шерифа и подтвердите проверку правой кнопкой на боковой панели. Неактивные цели тоже доступны. Подсказка не выбирает цель.",
     sheriffTitle: "Выберите цель проверки Шерифа",
     sheriffBody:
-      "В десятисекундное окно нажмите на сидящего игрока для проверки команды. Неактивные цели тоже доступны. Возможность проверки определяется текущим состоянием игры; чтение подсказок цель не выбирает.",
+      "В течение десяти секунд выберите игрока для проверки команды и подтвердите проверку правой кнопкой на боковой панели. Неактивные цели тоже доступны. Подсказка не выбирает цель.",
     checkUnavailableTitle: "Проверка недоступна",
     checkUnavailableBody:
       "По текущему состоянию игры эта проверка недоступна. Выбор цели выключен. Используйте только доступную кнопку пропуска, если она есть: подсказки не дают права на проверку.",
@@ -272,6 +272,6 @@ export const tutorialMessages: FeatureMessages<TutorialMessageKey> = {
       "Повторите выбранное место и приватно покажите существующий результат: красный — большой палец вверх, чёрный — вниз. Имя цели и фактический ответ здесь не повторяются. После проверки используйте доступное продолжение.",
     resolutionTitle: "Завершите ночь",
     resolutionBody:
-      "Следуйте текущему результату и обязательным объявлениям. Затем доступной кнопкой запишите лучший ход или объявите утро — по предложенному действию. Подсказки ничего не объявляют, не проверяют и не продолжают.",
+      "Прочитайте результат и сделайте обязательные объявления. Если доступен лучший ход, выбор откроется сразу. Выберите трёх других игроков и запишите ход справа или пропустите слева. Иначе объявите утро с боковой панели.",
   },
 };

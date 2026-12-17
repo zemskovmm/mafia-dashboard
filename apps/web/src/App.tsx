@@ -160,7 +160,7 @@ import {
   clearLocalMusicForClub,
   localMusicLibraryKey,
 } from "./features/music/local-music-library.js";
-import { MusicDock } from "./features/music/MusicDock.js";
+import { MusicDock, type MusicSize } from "./features/music/MusicDock.js";
 import { MusicSourcePicker } from "./features/music/MusicSourcePicker.js";
 import {
   readMusicPreferences,
@@ -408,8 +408,10 @@ const nightExitFade = (
   previous: GameState | null,
   next: GameState | null,
 ): NightExitFade | null => {
-  if (previous?.phase !== "night-resolution" || next === null) return null;
-  if (next.phase === "best-move") return "quick";
+  if (!previous || !next) return null;
+  // The host can now enter Best Move directly from the last check in one render.
+  if (next.phase === "best-move" && previous.phase.startsWith("night-")) return "quick";
+  if (previous.phase !== "night-resolution") return null;
   if (next.phase === "day") return "slow";
   if (next.phase === "goodbye-speech" && next.goodbyeNext === "day") return "slow";
   return null;
@@ -610,7 +612,7 @@ const ClubWorkspaceContent = ({
   const [playlistId, setPlaylistId] = useState(initialPlaylistId);
   const [musicPreferences, setMusicPreferences] =
     useState<MusicPreferencesV1>(initialMusicPreferences);
-  const [musicPlayerExpanded, setMusicPlayerExpanded] = useState(false);
+  const [musicSize, setMusicSize] = useState<MusicSize>("player");
   const [musicReloadRequest, setMusicReloadRequest] = useState(0);
   const [musicState, setMusicState] = useState<YouTubePlaybackState>("idle");
   const [musicAccountStatus, setMusicAccountStatus] = useState<MusicAccountStatus | null>(null);
@@ -1955,13 +1957,11 @@ const ClubWorkspaceContent = ({
     ? (musicPreferences.source ?? (initialPlaylistId ? "youtube" : "local"))
     : "youtube";
   const showYouTube = musicSource === "youtube" && musicAccountConnected;
-  const musicExpanded =
-    musicPlayerExpanded &&
-    isManager &&
-    (showYouTube || (musicSource !== "youtube" && !!userId && !clearingAllData));
+  const dockSize =
+    musicSource === "youtube" && !showYouTube && musicSize === "playlist" ? "player" : musicSize;
   const changeMusicSource = (source: MusicSource) => {
     if (source === musicSource) return;
-    setMusicPlayerExpanded(false);
+    setMusicSize("player");
     setMusicState("idle");
     setMusicPreferences((current) => {
       const next = { ...current, source };
@@ -2913,7 +2913,6 @@ const ClubWorkspaceContent = ({
       <LiveSidePanel
         game={view === "game" ? (previewGame ?? game) : null}
         hidden={view !== "game"}
-        musicExpanded={musicExpanded}
         phaseControlsTargetRef={setPhaseControlsTarget}
         onSelectVotingCandidate={
           view === "game" &&
@@ -2934,10 +2933,10 @@ const ClubWorkspaceContent = ({
       >
         {isManager && (userId || musicAccountConnected) ? (
           <MusicDock
-            source={userId ? musicSource : undefined}
+            source={musicSource}
             showYouTube={showYouTube}
-            expanded={musicExpanded}
-            onExpandedChange={setMusicPlayerExpanded}
+            size={dockSize}
+            onSizeChange={setMusicSize}
             hidden={view !== "game"}
             isPlaying={musicState === "playing"}
             canFadeIn={musicState === "paused"}
@@ -2957,7 +2956,8 @@ const ClubWorkspaceContent = ({
                 playlistId={playlistId}
                 playlistPicker={<AccountPlaylistPicker {...musicPickerProps} view="playlist" />}
                 onStateChange={handleMusicState}
-                expanded={musicExpanded}
+                expanded={dockSize === "playlist"}
+                hidden={dockSize === "hidden" || view !== "game"}
                 reloadRequest={musicReloadRequest}
                 rememberedQueueOrder={
                   musicPreferences.lastPlaylistId === playlistId ? musicPreferences.queueOrder : []
@@ -2988,8 +2988,7 @@ const ClubWorkspaceContent = ({
               <LocalMusicPlayer
                 key={musicSource}
                 deck={musicSource}
-                expanded={musicExpanded}
-                onExpandedChange={setMusicPlayerExpanded}
+                expanded={dockSize === "playlist"}
                 libraryKey={localMusicLibraryKey(club.id, userId, musicSource)}
               />
             ) : null}

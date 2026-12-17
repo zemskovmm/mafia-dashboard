@@ -60,7 +60,7 @@ export const captureUiEvent = (
         fireEvent.touchStart(card!, { touches: [{ clientX: 20, clientY: 50 }] });
         fireEvent.touchEnd(card!, { changedTouches: [{ clientX: 82, clientY: 52 }] });
       }
-      const actionName = action === "ballot" ? "Resolve car crash" : "Red card Anonymous player";
+      const actionName = action === "ballot" ? "Finish voting" : "Red card Anonymous player";
       const controls = view.getAllByRole("button", { name: actionName });
       // Anonymous seats can share a control label; the table keeps seat order.
       fireEvent.click(controls.length === 1 ? controls[0]! : controls[seat - 1]!);

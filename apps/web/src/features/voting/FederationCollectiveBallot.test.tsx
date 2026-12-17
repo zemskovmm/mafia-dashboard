@@ -112,6 +112,54 @@ const count = () => screen.getByRole("status", { name: "Car-crash decision" });
 
 for (const view of ["table", "ledger"] as const) {
   describe(`${view} collective card actions through GameScreen`, () => {
+    it("opens the recorded skip reason read-only even when later seat changes obscure it", async () => {
+      const user = userEvent.setup();
+      const h = mount(view, {
+        ...collectiveDecision(),
+        phase: "car-crash-skipped",
+        ballotSkipReason: "nine-three-restricted",
+        carCrashSeats: [4, 6, 8],
+        carCrashVotes: undefined,
+      });
+      const before = h.game();
+      const why = screen.getByRole("button", { name: "Why was this vote skipped?" });
+      await user.click(why);
+      expect(await screen.findByText(/With nine active/, { selector: "mark" })).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Close book" }));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(h.game()).toBe(before);
+      expect(h.accepted).not.toHaveBeenCalled();
+      await user.click(screen.getByRole("button", { name: "Begin night" }));
+      expect(h.game().phase).toBe("night-mafia");
+      expect(h.game()).toEqual(h.replay());
+    });
+
+    it("keeps a restored prohibited count locked and links its rule instead of a completion action", async () => {
+      const user = userEvent.setup();
+      const initial = collectiveDecision();
+      const h = mount(view, { ...initial, carCrashSeats: initial.players.map((p) => p.seat) });
+      expect(screen.queryByText(/All active players are tied/)).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: /Finish voting|Vote as|Begin night/ }),
+      ).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Why was this vote skipped?" }));
+      expect(
+        await screen.findByText(/if every active player is tied/, { selector: "mark" }),
+      ).toBeVisible();
+      expect(h.accepted).not.toHaveBeenCalled();
+      expect(h.game().carCrashVotes).toEqual({});
+    });
+
+    it("keeps preview read-only without vote controls or a completion action", () => {
+      const h = mount(view, collectiveDecision(), true);
+      expect(
+        screen.queryByRole("button", { name: /Finish voting|Resolve car crash|Vote as/ }),
+      ).toBeNull();
+      expect(screen.queryByText("Correct transcription")).toBeNull();
+      expect(h.accepted).not.toHaveBeenCalled();
+      expect(h.game().carCrashVotes).toEqual({});
+    });
+
     it("counts the first icon/name tap, toggles off/on, and preserves support feedback across views", async () => {
       const user = userEvent.setup();
       const h = mount(view);
@@ -132,7 +180,7 @@ for (const view of ["table", "ledger"] as const) {
       expect(h.game().carCrashVotes).toEqual({ 1: true });
       expect(card(1)).toHaveAttribute("aria-pressed", "true");
       expect(h.accepted).not.toHaveBeenCalled();
-      await user.click(screen.getByRole("button", { name: "Resolve car crash" }));
+      await user.click(screen.getByRole("button", { name: "Finish voting" }));
       expect(h.accepted).toHaveBeenCalledExactlyOnceWith({
         type: "car-crash.count-completed",
         payload: {
@@ -152,7 +200,7 @@ for (const view of ["table", "ledger"] as const) {
       expect(card(1)).toHaveAttribute("aria-pressed", "false");
       if (view === "ledger") expect(card(1).closest("tr")).not.toHaveClass("is-selected");
       expect(count()).toHaveTextContent("0 of 10 eliminate votes");
-      await user.click(screen.getByRole("button", { name: "Resolve car crash" }));
+      await user.click(screen.getByRole("button", { name: "Finish voting" }));
       expect(h.game()).toMatchObject({
         phase: "car-crash-result",
         carCrashVotes: { 1: false },
@@ -167,7 +215,12 @@ for (const view of ["table", "ledger"] as const) {
       async (hands) => {
         const user = userEvent.setup();
         const h = mount(view);
-        const finish = screen.getByRole("button", { name: "Resolve car crash" });
+        expect(count()).toHaveTextContent(/^Eliminate-all vote/);
+        expect(count()).toHaveTextContent("Unassigned votes: 10");
+        expect(
+          screen.queryByRole("button", { name: /Resolve car crash|Next candidate/ }),
+        ).toBeNull();
+        const finish = screen.getByRole("button", { name: "Finish voting" });
         expect(finish).toBeEnabled();
         for (let seat = 1; seat <= hands; seat++) await user.click(card(seat));
         expect(h.game().phase).toBe("car-crash-decision");

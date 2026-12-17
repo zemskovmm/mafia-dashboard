@@ -10,6 +10,7 @@ import {
   assertCardSizes,
   assertCanonicalProjection,
   assertRailMaterial,
+  assertSidebarFrame,
   assertPlayerLighting,
   resolveUiMode,
 } from "./ui-presentation-contracts.mjs";
@@ -1597,6 +1598,25 @@ test("player-card source manifest includes App, presentation preferences and all
     );
     assert.equal(assets.filter((file) => file.endsWith(`/${style}/back.svg`)).length, 1);
   }
+});
+
+test("music cannot move the fixed clock or cover the one/two-column voting order", () => {
+  const timer = { x: 810, y: 30, width: 280, height: 100 };
+  const frame = {
+    timer,
+    rail: { x: 800, y: 20, width: 300, height: 600 },
+    dock: { x: 800, y: 400, width: 300, height: 220 },
+    rows: [810, 810, 810, 810],
+  };
+  assert.doesNotThrow(() => assertSidebarFrame(frame, timer, 4));
+  assert.throws(() => assertSidebarFrame({ ...frame, rows: [810, 810, 955, 955] }, timer, 4));
+  const five = { ...frame, rows: [810, 810, 810, 955, 955] };
+  assert.doesNotThrow(() => assertSidebarFrame(five, timer, 5));
+  assert.throws(() => assertSidebarFrame({ ...five, rows: Array(5).fill(810) }, timer, 5));
+  assert.throws(() => assertSidebarFrame(frame, timer, 5));
+  assert.throws(() => assertSidebarFrame({ ...five, timer: { ...timer, x: 100 } }, timer, 5));
+  assert.throws(() => assertSidebarFrame({ ...five, timer: { ...timer, y: 60 } }, timer, 5));
+  assert.throws(() => assertSidebarFrame({ ...five, dock: frame.rail }, timer, 5));
 });
 
 test("mode selection retains each named journey and requires the gameplay parent", () => {

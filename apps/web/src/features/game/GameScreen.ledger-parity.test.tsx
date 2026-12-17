@@ -220,10 +220,9 @@ const click = (name: string | RegExp) => fireEvent.click(button(name));
 const select = (name: string, value: string) =>
   fireEvent.change(screen.getByLabelText(name), { target: { value } });
 const switchView = (view: View) => click(view === "table" ? "Table" : "Ledger");
-const expectPhasePlacement = (view: View, control: HTMLElement) => {
-  expect(
-    control.closest(view === "ledger" ? ".live-side-panel" : ".table-workspace"),
-  ).not.toBeNull();
+const expectPhasePlacement = (control: HTMLElement) => {
+  expect(control.closest(".live-side-panel")).not.toBeNull();
+  expect(document.querySelector(".round-table > .table-advance")).toBeNull();
   expect(document.querySelector(".game-ledger .ledger-phase-bar")).toBeNull();
 };
 const seat = (view: View, number: number) =>
@@ -244,7 +243,7 @@ const expectLocked = (element: HTMLElement) => {
 describe.each(views)("%s host-controller parity", (view) => {
   it("advances the opening through accepted actions without creating checks or a view-change action", () => {
     const h = mount(planning(), view);
-    expectPhasePlacement(view, button("Mafia asleep"));
+    expectPhasePlacement(button("Mafia asleep"));
     click("Mafia asleep");
     expect(h.game().phase).toBe("sheriff-identification");
     const greeting = h.game();
@@ -269,19 +268,23 @@ describe.each(views)("%s host-controller parity", (view) => {
 
   it("records voters, freezes a disputed ballot, retains reviewed locks and accepts the ordinary result", () => {
     const h = mount(ballot(), view);
-    expectPhasePlacement(view, button("Finish voting"));
-    expect(button("Finish voting")).toBeDisabled();
+    expectPhasePlacement(button("Next candidate"));
+    expect(screen.queryByRole("button", { name: "Finish voting" })).toBeNull();
     click("Vote as Player 1 for Player 2");
     click("Player 1 voted for seat 2");
     expect(h.game().voteAssignments).toEqual({});
     for (let voter = 1; voter <= 6; voter++) click(`Vote as Player ${voter} for Player 2`);
+    expectPhasePlacement(button("Finish voting"));
+    expect(screen.queryByRole("button", { name: "Next candidate" })).toBeNull();
+    click("Player 6 voted for seat 2");
+    expect(button("Next candidate")).toBeEnabled();
     openPenalty(view, 1);
     fireEvent.click(screen.getByText("Dispute count", { exact: true }));
     select("Dispute reason", "Count contested");
     click("Pause voting for review");
     cancelDialog(screen.getByRole("dialog"));
     expect(button("Next candidate")).toBeDisabled();
-    expect(button("Finish voting")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Finish voting" })).toBeNull();
     expectLocked(button("Vote as Player 7 for Player 2"));
     const paused = h.game();
     fireEvent.click(button("Vote as Player 7 for Player 2"));
@@ -316,14 +319,14 @@ describe.each(views)("%s host-controller parity", (view) => {
         result: domain.resolveVote(before),
       },
     });
-    expect(h.game()).toMatchObject({ phase: "goodbye-speech", goodbyeSeats: [2] });
+    expect(h.game()).toMatchObject({ phase: "car-crash", carCrashSeats: [2, 3] });
   });
 
   it("gives each car-crash nominee a separate goodbye before offering night", () => {
     const h = mount(collective(), view);
     for (const voter of [1, 2, 3, 4, 5, 6])
       click(`Vote as Player ${voter} to eliminate all car-crash players`);
-    click("Resolve car crash");
+    click("Finish voting");
     click("Continue");
     expect(h.game()).toMatchObject({ phase: "goodbye-speech", goodbyeSeats: [2, 3] });
     expect(screen.getByText("Final words").nextElementSibling).toHaveTextContent(/^Player 2$/);
@@ -345,14 +348,14 @@ describe.each(views)("%s host-controller parity", (view) => {
     expect(initial.phase).toBe("car-crash-decision");
     const h = mount(initial, view);
     click("Vote as Player 1 to eliminate all car-crash players");
-    expectPhasePlacement(view, screen.getByLabelText("Lift vote for #2 · Player 2"));
+    expectPhasePlacement(screen.getByLabelText("Lift vote for #2 · Player 2"));
     select("Lift vote for #2 · Player 2", "no");
     const partial = h.game();
     expect(partial.carCrashVotes).toEqual({ 1: true, 2: false });
     const changes = h.changed.mock.calls.length;
     switchView(otherView(view));
     expect(screen.getByLabelText("Lift vote for #1 · Player 1")).toHaveValue("yes");
-    expectPhasePlacement(otherView(view), screen.getByLabelText("Lift vote for #1 · Player 1"));
+    expectPhasePlacement(screen.getByLabelText("Lift vote for #1 · Player 1"));
     expect(screen.getByLabelText("Lift vote for #2 · Player 2")).toHaveValue("no");
     click("Vote as Player 3 to eliminate all car-crash players");
     switchView(view);
@@ -363,7 +366,7 @@ describe.each(views)("%s host-controller parity", (view) => {
     click("Vote as Player 1 to eliminate all car-crash players");
     expect(h.accepted).not.toHaveBeenCalled();
     const draft = h.game();
-    click("Resolve car crash");
+    click("Finish voting");
     expect(h.accepted).toHaveBeenCalledExactlyOnceWith({
       type: "car-crash.count-completed",
       payload: {
@@ -401,6 +404,9 @@ describe.each(views)("%s host-controller parity", (view) => {
       }
       expect(h.game().phase).toBe("night-don");
       click(`Don check Player ${sheriff.seat}`);
+      expect(h.game().phase).toBe("night-don");
+      expectPhasePlacement(button("Don check"));
+      click("Don check");
       expect(h.accepted).toHaveBeenLastCalledWith({
         type: "don.checked",
         payload: { targetSeat: sheriff.seat, match: true },
@@ -408,13 +414,16 @@ describe.each(views)("%s host-controller parity", (view) => {
       expect(screen.getByRole("status", { name: "Don check result" })).toHaveTextContent(
         "Sheriff found",
       );
-      expectPhasePlacement(view, button("Proceed to Sheriff check"));
+      expectPhasePlacement(button("Proceed to Sheriff check"));
       const checked = h.game();
       switchView(otherView(view));
       switchView(view);
       expect(h.game()).toBe(checked);
       click("Proceed to Sheriff check");
       click(`Sheriff check Player ${don.seat}`);
+      expect(h.game().phase).toBe("night-sheriff");
+      expectPhasePlacement(button("Sheriff check"));
+      click("Sheriff check");
       expect(h.accepted).toHaveBeenLastCalledWith({
         type: "sheriff.checked",
         payload: { targetSeat: don.seat, match: true },
@@ -438,7 +447,7 @@ describe.each(views)("%s host-controller parity", (view) => {
     );
     const h = mount(initial, view);
     const record = () => button("Record Best Move");
-    expectPhasePlacement(view, record());
+    expectPhasePlacement(record());
     expect(record()).toBeDisabled();
     expectLocked(button(`Select player ${initial.bestMove!.playerSeat} for Best Move`));
     click(`Select player ${targets[0]!.seat} for Best Move`);
@@ -507,7 +516,7 @@ describe.each(views)("%s host-controller parity", (view) => {
       screen.queryByRole("button", { name: /^(Penalty for|Foul|Nominate|Support) Player/ }),
     ).toBeNull();
     expect(button("Exit preview")).toBeEnabled();
-    expectPhasePlacement("ledger", button("Exit preview"));
+    expectPhasePlacement(button("Exit preview"));
     h.rerenderScreen({ preview: true, forcedView: "table" });
     const card = seat("table", 3).querySelector(".player-seat")!;
     swipeCard(card, 0, -80);
@@ -550,7 +559,8 @@ describe.each(views)("%s host-controller parity", (view) => {
     expect(h.accepted).toHaveBeenCalledTimes(1);
     expect(h.game()).toBe(outcome);
     expect(h.game().players).toEqual(initial.players);
-    expectPhasePlacement(view, button("Finish the game"));
+    const outcomeRoot = view === "ledger" ? ".live-side-panel" : ".table-workspace";
+    expect(button("Finish the game").closest(outcomeRoot)).not.toBeNull();
     click("Finish the game");
     expect(h.finish).toHaveBeenCalledOnce();
     h.rerenderScreen({ finishGameState: "saved" });

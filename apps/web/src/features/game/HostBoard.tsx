@@ -5,6 +5,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { createPortal } from "react-dom";
 import { GameTable } from "../table/GameTable.js";
 import { GameLedger } from "../ledger/GameLedger.js";
 import type { LedgerModel } from "../ledger/ledger-types.js";
@@ -29,19 +30,31 @@ export const HostPresentationContext = createContext<{
 export const HostBoard = ({ phaseTools, ...props }: HostBoardProps) => {
   const { view, ledger, currentPeriod, scroll, controlsTarget } =
     useContext(HostPresentationContext);
-  return view === "ledger" && ledger !== null ? (
-    <GameLedger
-      {...props}
-      model={ledger}
-      currentPeriod={currentPeriod}
-      scrollPosition={scroll}
-      controlsTarget={controlsTarget}
-      phaseTools={phaseTools}
-    />
-  ) : (
+  if (view === "ledger" && ledger !== null) {
+    return (
+      <GameLedger
+        {...props}
+        model={ledger}
+        currentPeriod={currentPeriod}
+        scrollPosition={scroll}
+        controlsTarget={controlsTarget}
+        phaseTools={phaseTools}
+      />
+    );
+  }
+  const rail = !props.readOnly && !props.completed && controlsTarget;
+  return (
     <>
-      <GameTable {...props} />
-      {phaseTools}
+      <GameTable {...props} advance={rail ? false : props.advance} />
+      {rail
+        ? createPortal(
+            <>
+              {props.advance}
+              {phaseTools}
+            </>,
+            rail,
+          )
+        : phaseTools}
     </>
   );
 };

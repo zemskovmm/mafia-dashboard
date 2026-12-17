@@ -1301,7 +1301,7 @@ export async function runPlayerCardStyleScenarios({
         };
       });
       const actions = [
-        ...shell.querySelectorAll(
+        ...document.querySelectorAll(
           ".table-advance button,.seat-actions button,.table-center button",
         ),
       ]

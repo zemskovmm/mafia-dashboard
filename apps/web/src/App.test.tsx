@@ -690,6 +690,7 @@ vi.mock("./features/music/YouTubePlaylistPlayer.js", () => ({
         rememberedQueueOrder = [],
         playlistPicker,
         expanded,
+        hidden,
         onQueueOrderChange,
         onStateChange,
         initialStageEntryKeys = [],
@@ -701,6 +702,7 @@ vi.mock("./features/music/YouTubePlaylistPlayer.js", () => ({
         rememberedQueueOrder?: readonly string[];
         playlistPicker?: ReactNode;
         expanded?: boolean;
+        hidden?: boolean;
         onQueueOrderChange?: (playlistId: string, order: readonly string[]) => void;
         onStateChange: (state: "idle" | "loading" | "playing" | "paused" | "error") => void;
         initialStageEntryKeys?: readonly string[];
@@ -730,6 +732,7 @@ vi.mock("./features/music/YouTubePlaylistPlayer.js", () => ({
           <div
             data-testid="youtube-player"
             data-playlist-id={playlistId}
+            data-provider-hidden={hidden}
             data-remembered-order={rememberedQueueOrder.join(",")}
             data-initial-keys={initialStageEntryKeys.join(",")}
             data-endgame-keys={endgameEntryKeys.join(",")}
@@ -993,8 +996,8 @@ describe("Table and Ledger host views", () => {
     const advance = screen.getByRole("button", { name: "Next player" });
     const speaker = screen.getByText("Current speaker").closest<HTMLElement>(".day-center-stack");
     const counts = screen.getByLabelText("7 active citizens and 3 active Mafia");
-    expect(timer.nextElementSibling).toContainElement(speaker);
-    expect(speaker?.nextElementSibling).toBe(advance);
+    expect(document.querySelector(".table-center")).toContainElement(speaker);
+    expect(timer.nextElementSibling).not.toContainElement(speaker);
     expect(document.querySelector(".game-header")).toContainElement(counts);
     expect(document.querySelector(".table-workspace")).not.toContainElement(counts);
     expect(timer.parentElement).toContainElement(advance);
@@ -1007,10 +1010,11 @@ describe("Table and Ledger host views", () => {
     for (const name of ["Ledger", "Table", "Ledger"]) {
       fireEvent.click(screen.getByRole("button", { name }));
       expect(screen.getByRole("region", { name: "Timer controls" })).toBe(timer);
-      expect(screen.getByRole("button", { name: "Next player" })).toBe(advance);
-      expect(screen.getByText("Current speaker").closest(".day-center-stack")).toBe(speaker);
-      expect(document.querySelector(".game-shell .day-center-stack")).toBeNull();
-      expect(document.querySelector(".ledger-phase-bar")).toBeNull();
+      expect(timer.nextElementSibling).toContainElement(
+        screen.getByRole("button", { name: "Next player" }),
+      );
+      const prompt = name === "Table" ? ".table-center" : ".ledger-prompt";
+      expect(document.querySelector(prompt)).toContainElement(screen.getByText("Current speaker"));
       expect(document.querySelector(".ledger-footnote")).toBeNull();
       expect(
         document.querySelector(
@@ -1057,12 +1061,11 @@ describe("Table and Ledger host views", () => {
       });
       const lastTurn = screen.getByRole("button", { name: "Begin night" });
       expect(timer.nextElementSibling).toContainElement(lastTurn);
-      expect(timer.nextElementSibling?.querySelector(".day-center-stack strong")).toHaveTextContent(
+      const prompt = view === "Table" ? ".table-center" : ".ledger-prompt";
+      expect(document.querySelector(`${prompt} .day-center-stack strong`)).toHaveTextContent(
         "Player 10",
       );
-      fireEvent.click(screen.getByRole("button", { name: "Hide timer and voting" }));
-      expect(lastTurn.closest("[inert]")).not.toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: "Show timer and voting" }));
+      expect(screen.queryByRole("button", { name: /(?:Hide|Show) timer and voting/ })).toBeNull();
       expect(lastTurn.closest("[inert]")).toBeNull();
       const live = read();
       fireEvent.click(screen.getByRole("button", { name: "Open game log" }));
@@ -1080,7 +1083,12 @@ describe("Table and Ledger host views", () => {
           document.querySelector(".table-night-center"),
         );
         expect(document.querySelector(".game-ledger .ledger-phase-bar")).toBeNull();
-      } else expect(timer.nextElementSibling).toBeEmptyDOMElement();
+      } else {
+        expect(timer.nextElementSibling).toContainElement(
+          document.querySelector(".evaluate-mafia-shots"),
+        );
+        expect(document.querySelector(".table-center .table-night-center")).not.toBeNull();
+      }
       expect(screen.getByRole("region", { name: "Timer controls" })).toBe(timer);
       expect(screen.getByRole("button", { name: "Resume timer" })).toBeEnabled();
       expect(within(timer).getByText("20", { selector: "strong" })).toBeInTheDocument();
@@ -1161,9 +1169,10 @@ describe("Table and Ledger host views", () => {
     expect(read()).toEqual(draft);
     expect(
       screen.getByRole("region", { name: "Timer controls" }).nextElementSibling,
-    ).toBeEmptyDOMElement();
+    ).toContainElement(screen.getByRole("button", { name: "Evaluate Mafia shots" }));
+    expect(screen.getByRole("button", { name: "Evaluate Mafia shots" })).toHaveTextContent(/^$/);
     expect(document.querySelector(".table-stage")).toContainElement(
-      screen.getByRole("button", { name: "Evaluate Mafia shots" }),
+      document.querySelector(".table-night-center"),
     );
     expect(
       screen.getByRole("button", { name: "Remove all Mafia shots from Player 2" }),
@@ -4982,6 +4991,13 @@ describe("developer menu", () => {
     const dock = player.closest(".youtube-dock");
     expect(dock).toHaveClass("is-compact");
     expect(dock).toBeVisible();
+    expect(player).toHaveAttribute("data-provider-hidden", "false");
+    await user.click(screen.getByRole("button", { name: "Hide music" }));
+    expect(player).toHaveAttribute("data-provider-hidden", "true");
+    expect(player).not.toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Show music player" }));
+    expect(player).toHaveAttribute("data-provider-hidden", "false");
+    expect(player).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Open Manage menu" }));
     await user.click(screen.getByRole("button", { name: "Players screen" }));
@@ -4990,6 +5006,7 @@ describe("developer menu", () => {
     expect(dock).toHaveClass("is-compact");
     expect(dock).toHaveAttribute("hidden");
     expect(dock).not.toBeVisible();
+    expect(player).toHaveAttribute("data-provider-hidden", "true");
   });
 
   it("groups live Timer, Voting order, and the persistent music player in one side panel", async () => {
@@ -5199,13 +5216,18 @@ describe("developer menu", () => {
     const rail = screen.getByRole("complementary", { name: "Live game controls" });
     await user.click(screen.getByRole("button", { name: "Start 60 second timer" }));
     await user.click(screen.getByRole("button", { name: "Pause timer" }));
+    const timer = within(rail).getByRole("button", { name: "Resume timer" });
     const checkExpansion = async (label: string) => {
       const handle = dock.getByRole("button", { name: label });
       await user.click(handle);
       expect(handle).toHaveAttribute("aria-expanded", "true");
-      expect(rail).not.toContainElement(screen.getByRole("button", { name: "Resume timer" }));
+      expect(within(rail).getByRole("button", { name: "Resume timer" })).toBe(timer);
+      await user.click(dock.getByRole("button", { name: "Hide music" }));
+      expect(dock.getAllByRole("button")).toEqual([handle]);
+      expect(handle).toHaveAccessibleName("Show music player");
       await user.click(handle);
-      expect(rail).toContainElement(screen.getByRole("button", { name: "Resume timer" }));
+      expect(handle).toHaveAttribute("aria-expanded", "false");
+      expect(within(rail).getByRole("button", { name: "Resume timer" })).toBe(timer);
     };
     expect(dock.getByRole("region", { name: "Local music" })).toBeVisible();
     await checkExpansion("Local music playlist");
@@ -5521,12 +5543,12 @@ describe("developer menu", () => {
 
     const player = await screen.findByTestId("youtube-player");
     const controls = screen.getByLabelText("Live music controls");
-    expect(controls.parentElement).toBe(player.closest(".youtube-dock"));
+    expect(controls.parentElement).toBe(player.closest(".music-dock-content"));
 
     await user.click(screen.getByRole("button", { name: "Start test game" }));
 
     expect(screen.getByLabelText("Live music controls")).toBe(controls);
-    expect(controls.parentElement).toBe(player.closest(".youtube-dock"));
+    expect(controls.parentElement).toBe(player.closest(".music-dock-content"));
   });
 
   it("keeps Rules available before a game and in ordinary navigation without developer access", async () => {
@@ -7852,21 +7874,25 @@ describe("authoritative game session lifecycle", () => {
       vi.spyOn(gameScreenModule, "GameScreen").mockImplementation(GameScreen);
       let state = federationGame();
       for (let step = 0; step < 5; step += 1) state = advanceSetupPhase(state);
-      state = skipSheriffCheck(
-        skipDonCheck(
-          completeMafiaShots(
-            resolveMafiaShots(toggleAllMafiaShotsForTarget(beginNight(state), 2)).game,
-          ),
+      state = skipDonCheck(
+        completeMafiaShots(
+          resolveMafiaShots(toggleAllMafiaShotsForTarget(beginNight(state), 2)).game,
         ),
       );
-      expect(state.phase).toBe("night-resolution");
+      expect(state.phase).toBe("night-sheriff");
       restoreFederationCheckpoint(state);
       const user = userEvent.setup();
       render(<App />);
-      await user.click(await screen.findByRole("button", { name: "Record Best Move" }));
+      await user.click(await screen.findByRole("button", { name: "Skip Sheriff check" }));
+      expect(screen.getByRole("button", { name: "Record Best Move" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Skip Best Move" })).toBeEnabled();
       await waitFor(() =>
         expect(api.saveGameSession.mock.lastCall?.[1].state.game.phase).toBe("best-move"),
       );
+      expect(api.saveGameSession.mock.lastCall?.[1].state.events.slice(-2)).toMatchObject([
+        { type: "sheriff.check-skipped" },
+        { type: "phase.changed", payload: { to: "best-move" } },
+      ]);
       const seats = [1, 3, 4].slice(0, count);
       for (const seat of seats)
         await user.click(
@@ -7922,6 +7948,61 @@ describe("authoritative game session lifecycle", () => {
       expect(replayGameLog(morning.initialGame, morning.events).game).toEqual(morning.game);
     },
   );
+
+  it("keeps the Sheriff readback private until acknowledgement, then enters Best Move once", async () => {
+    const actual = await vi.importActual<typeof gameScreenModule>("./features/game/GameScreen.js");
+    vi.spyOn(gameScreenModule, "GameScreen").mockImplementation(actual.GameScreen);
+    let state = federationGame();
+    while (state.phase !== "day") state = advanceSetupPhase(state);
+    const shots = toggleAllMafiaShotsForTarget(beginNight(state), 2);
+    restoreFederationCheckpoint(skipDonCheck(completeMafiaShots(resolveMafiaShots(shots).game)));
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Sheriff check Player 3" }));
+    await user.click(screen.getByRole("button", { name: "Sheriff check" }));
+    expect(screen.getByRole("status", { name: "Sheriff check result" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Record Best Move" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Continue night" }));
+    expect(screen.getByRole("button", { name: "Record Best Move" })).toBeDisabled();
+    await waitFor(() =>
+      expect(api.saveGameSession.mock.lastCall?.[1].state.game.phase).toBe("best-move"),
+    );
+    const saved = api.saveGameSession.mock.lastCall![1].state;
+    expect(saved.events).toMatchObject([
+      { type: "game.checkpointed" },
+      { type: "sheriff.checked" },
+      { type: "phase.changed", payload: { to: "night-resolution" } },
+      { type: "phase.changed", payload: { to: "best-move" } },
+    ]);
+    expect(replayGameLog(saved.initialGame, saved.events).game).toEqual(saved.game);
+  });
+
+  it("projects a restored eligible night without appending events before the first action", async () => {
+    const actual = await vi.importActual<typeof gameScreenModule>("./features/game/GameScreen.js");
+    vi.spyOn(gameScreenModule, "GameScreen").mockImplementation(actual.GameScreen);
+    let state = federationGame();
+    while (state.phase !== "day") state = advanceSetupPhase(state);
+    const shots = toggleAllMafiaShotsForTarget(beginNight(state), 2);
+    const result = completeMafiaShots(resolveMafiaShots(shots).game);
+    restoreFederationCheckpoint(skipSheriffCheck(skipDonCheck(result)));
+    render(<App />);
+    const skip = await screen.findByRole("button", { name: "Skip Best Move" });
+    await screen.findByRole("button", { name: "Saved to server · tap to check connection" });
+    const restored = JSON.parse(window.localStorage.getItem(gameSessionStorageKey)!).current.state;
+    expect(restored.events).toMatchObject([{ type: "game.checkpointed" }]);
+    expect(restored.game.phase).toBe("night-resolution");
+    api.saveGameSession.mockClear();
+    fireEvent.click(skip);
+    await waitFor(() => expect(api.saveGameSession).toHaveBeenCalled());
+    const saved = api.saveGameSession.mock.lastCall![1].state;
+    expect(saved.events).toMatchObject([
+      { type: "game.checkpointed" },
+      { type: "phase.changed", payload: { to: "best-move" } },
+      { type: "best-move.skipped" },
+    ]);
+    expect(replayGameLog(saved.initialGame, saved.events).game).toEqual(saved.game);
+    expect(screen.getByRole("button", { name: "Announce morning" })).toBeEnabled();
+  });
 
   it("records side-panel federation selection without inventing ceremonial observations", async () => {
     let state = federationGame();

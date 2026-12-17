@@ -26,11 +26,7 @@ const scheduleFaintChime = (context: AudioContext, seconds: number): OscillatorN
   return oscillator;
 };
 
-interface TimerProps {
-  readonly tableTarget?: HTMLDivElement | null;
-}
-
-export const TimerControls = forwardRef<TimerControlsHandle, TimerProps>((props, ref) => {
+export const TimerControls = forwardRef<TimerControlsHandle>((_, ref) => {
   const { t } = useMessages(gameMessages);
   const [timer, setTimer] = useState<CountdownState | null>(null);
   const [remaining, setRemaining] = useState(0);
@@ -134,7 +130,7 @@ export const TimerControls = forwardRef<TimerControlsHandle, TimerProps>((props,
           </button>
         ))}
       </div>
-      <TimerFacePlacement active={remaining > 0} target={props.tableTarget}>
+      <TimerFacePlacement>
         <button
           type="button"
           className={`timer-display timer-feedback-button${remaining <= 10 && remaining > 0 ? " is-warning" : ""}`}

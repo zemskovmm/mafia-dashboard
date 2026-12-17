@@ -18,6 +18,7 @@ import {
   assertCardSizes,
   assertCanonicalProjection,
   assertRailMaterial,
+  assertSidebarFrame,
   assertPlayerLighting,
 } from "./ui-presentation-contracts.mjs";
 
@@ -346,7 +347,7 @@ const settleSidePanel = () =>
     await Promise.all(
       [
         ...panel.querySelectorAll(
-          ".music-dock, .panel-reveal, .panel-reveal-content, .youtube-player-video",
+          ".music-dock, .music-dock-content, .panel-reveal, .panel-reveal-content, .youtube-player-video",
         ),
       ]
         .flatMap((node) => node.getAnimations())
@@ -358,7 +359,7 @@ const verifyFadeFooter = async (state, expectedInset) => {
   await settleSidePanel();
   const evidence = await page.locator(".live-side-panel").evaluate((panel) => {
     const dock = panel.querySelector(".youtube-dock");
-    const controls = dock.querySelector(":scope > .live-music-controls");
+    const controls = dock.querySelector(".live-music-controls");
     const bottomBorder = (element) => parseFloat(getComputedStyle(element).borderBottomWidth);
     const probe = document.createElement("div");
     probe.style.paddingBottom = "env(safe-area-inset-bottom)";
@@ -437,11 +438,10 @@ const verifyFadeSafeAreas = async (state) => {
       await page.locator(".youtube-session-queue").waitFor();
       await verifyFadeFooter(`${state}-safe-area-${bottom}px-expanded`, bottom);
       await page.locator(".music-panel-handle").click();
-      await page.locator(".utility-panels-toggle").click();
+      await page.locator(".music-hide").click();
+      await expect(panel.locator(".timer-panel")).toBeVisible();
       await page.locator(".music-panel-handle").click();
-      await verifyFadeFooter(`${state}-safe-area-${bottom}px-utilities-hidden`, bottom);
-      await page.locator(".music-panel-handle").click();
-      await page.locator(".utility-panels-toggle").click();
+      await verifyFadeFooter(`${state}-safe-area-${bottom}px-restored`, bottom);
       const fullscreen = page.getByRole("button", { name: "Enter fullscreen", exact: true });
       if (await fullscreen.isVisible()) {
         await fullscreen.click();
@@ -453,13 +453,33 @@ const verifyFadeSafeAreas = async (state) => {
   }
   await cdp.detach();
 };
-const verifyUtilityToggle = async () => {
+const verifySidebar = async (home, nominees) => {
+  await settleSidePanel();
+  const rail = page.locator(".live-side-panel");
+  await expect(page.locator(".timer-panel")).toHaveCount(1);
+  await expect(rail.locator(".timer-panel")).toBeVisible();
+  await expect(page.locator(".nomination-panel")).toHaveCount(nominees ? 1 : 0);
+  const frame = await rail.evaluate((panel) => ({
+    rail: panel.getBoundingClientRect().toJSON(),
+    timer: panel.querySelector(".timer-panel").getBoundingClientRect().toJSON(),
+    dock: panel.querySelector(".music-dock").getBoundingClientRect().toJSON(),
+    rows: [...panel.querySelectorAll(".nomination-panel li")].map(
+      (row) => row.getBoundingClientRect().x,
+    ),
+  }));
+  assertSidebarFrame(frame, home, nominees);
+  await rail.locator(".timer-panel button:enabled").first().click({ trial: true });
+};
+const verifyFixedTimer = async () => {
   const rail = page.locator(".live-side-panel.has-live-utilities");
-  const toggle = rail.locator(".utility-panels-toggle");
   const timer = rail.locator(".timer-display");
   const originalTimer = await timer.elementHandle();
   const music = rail.locator(".youtube-dock");
   const originalMusic = await music.elementHandle();
+  const handle = music.locator(".music-panel-handle");
+  await page.evaluate(() => document.fonts.ready);
+  const home = await rail.locator(".timer-panel").boundingBox();
+  await verifySidebar(home, 0);
   const observeMotion = async (locator) => {
     await locator.evaluate((panel) => {
       panel.__motionSamples = new Promise((resolve) => {
@@ -468,7 +488,10 @@ const verifyUtilityToggle = async () => {
         const sample = () => {
           frames.push({
             height: panel.getBoundingClientRect().height,
-            timerX: document.querySelector(".timer-display")?.getBoundingClientRect().x,
+            timer: document
+              .querySelector(".live-side-panel .timer-panel")
+              ?.getBoundingClientRect()
+              .toJSON(),
             time: performance.now() - started,
           });
           if (performance.now() - started < 420) requestAnimationFrame(sample);
@@ -494,75 +517,17 @@ const verifyUtilityToggle = async () => {
         throw new Error(`Panel ${direction} did not animate its height: ${JSON.stringify(frames)}`);
       }
       console.log(`Panel ${direction} frames: ${JSON.stringify(frames)}`);
-      return { frames, reduced };
+      for (const { timer } of frames) {
+        for (const key of ["x", "y", "width", "height"])
+          assert.ok(
+            Math.abs(timer[key] - home[key]) < 1,
+            `Timer ${key} shifted during ${direction}`,
+          );
+      }
     };
   };
-  await page.evaluate(() => document.fonts.ready);
-  await page.mouse.move(0, 0);
-  const corner = await rail.evaluate((panel) => {
-    const bounds = panel.getBoundingClientRect();
-    return { x: bounds.left + 2, y: bounds.top + 2, width: 2, height: 2 };
-  });
-  const cornerBefore = await page.screenshot({ clip: corner });
-  const measure = async (state) => {
-    await toggle.evaluate(async (button) => {
-      await Promise.all(button.getAnimations().map((animation) => animation.finished));
-    });
-    const evidence = await toggle.evaluate((button) => {
-      const panel = button.parentElement;
-      const bounds = panel.getBoundingClientRect();
-      const rect = button.getBoundingClientRect();
-      const outer = getComputedStyle(panel);
-      const inner = getComputedStyle(button);
-      return {
-        edges: [
-          rect.left - bounds.left - parseFloat(outer.borderLeftWidth),
-          bounds.right - rect.right - parseFloat(outer.borderRightWidth),
-          rect.top - bounds.top - parseFloat(outer.borderTopWidth),
-        ],
-        position: inner.position,
-        margins: [inner.marginTop, inner.marginRight, inner.marginBottom, inner.marginLeft],
-        radii: [
-          inner.borderTopLeftRadius,
-          inner.borderTopRightRadius,
-          inner.borderBottomLeftRadius,
-          inner.borderBottomRightRadius,
-        ],
-        transform: inner.transform,
-        overflow: outer.overflowX,
-        parentRadius: outer.borderTopLeftRadius,
-        height: rect.height,
-        focusVisible: button.matches(":focus-visible"),
-        outlineWidth: inner.outlineWidth,
-        outlineStyle: inner.outlineStyle,
-        outlineOffset: inner.outlineOffset,
-      };
-    });
-    await page.screenshot({ path: screenshotPath.replace(/\.png$/i, `-toggle-${state}.png`) });
-    // WebKit hit-testing ignores rounded overflow; compare the actual clipped pixels instead.
-    const cornerClipped = cornerBefore.equals(await page.screenshot({ clip: corner }));
-    if (
-      evidence.edges.some((edge) => Math.abs(edge) > 0.1) ||
-      evidence.position !== "static" ||
-      evidence.transform !== "none" ||
-      evidence.margins.some((margin) => parseFloat(margin) !== 0) ||
-      evidence.radii.some((radius) => parseFloat(radius) !== 0) ||
-      !["hidden", "clip"].includes(evidence.overflow) ||
-      parseFloat(evidence.parentRadius) === 0 ||
-      !cornerClipped ||
-      evidence.height < 48 ||
-      (state === "focus" &&
-        evidence.outlineStyle !== "none" &&
-        parseFloat(evidence.outlineWidth) > 0)
-    )
-      throw new Error(
-        `Utility toggle must flow flush inside parent clipping (${state}): ${JSON.stringify({ ...evidence, cornerClipped })}`,
-      );
-    console.log(`Utility toggle ${state}: ${JSON.stringify({ ...evidence, cornerClipped })}`);
-    await verifyFadeFooter(state);
-  };
-  await toggle.hover();
-  await measure("expanded-hover");
+  await expect(music).toHaveAttribute("data-music-size", "player");
+  await verifyFadeFooter("player-default");
   for (const seconds of [60, 30, 20, 10]) {
     const preset = page.getByRole("button", { name: `Start ${seconds} second timer`, exact: true });
     await preset.click();
@@ -582,73 +547,37 @@ const verifyUtilityToggle = async () => {
   await page.getByRole("button", { name: "Start 60 second timer", exact: true }).click();
   await page.getByRole("button", { name: "Pause timer", exact: true }).click();
   const paused = await timer.locator("strong").innerText();
-  await toggle.hover();
-  await page.mouse.down();
-  await measure("pressed");
-  const collapsedMotion = await observeMotion(page.locator("#game-utility-panels"));
-  await page.mouse.up();
-  await page
-    .locator('#game-utility-panels[data-expanded="false"][inert]')
-    .waitFor({ state: "attached" });
-  await collapsedMotion("collapse");
-  await page.locator("#game-utility-panels").waitFor({ state: "hidden" });
-  await measure("collapsed-hover");
-  await page.keyboard.press("Tab");
-  await toggle.focus();
-  await measure("focus");
-  const revealedMotion = await observeMotion(page.locator("#game-utility-panels"));
-  await page.keyboard.press("Enter");
-  await revealedMotion("reveal");
-  await page.getByRole("button", { name: "Resume timer", exact: true }).waitFor();
-  if (
-    !(await timer.evaluate((node, original) => node === original, originalTimer)) ||
-    !(await music.evaluate((node, original) => node === original, originalMusic)) ||
-    (await timer.locator("strong").innerText()) !== paused ||
-    (await toggle.getAttribute("aria-expanded")) !== "true"
-  ) {
-    throw new Error("Utility toggle remounted or reset the paused timer");
-  }
-  await page.getByRole("button", { name: "Resume timer", exact: true }).click();
-  await page.getByRole("button", { name: "Pause timer", exact: true }).waitFor();
-  await toggle.press("Space");
-  await page.waitForFunction(
-    (before) => Number(document.querySelector(".timer-display strong").textContent) < before,
-    Number(paused),
-  );
-  await toggle.press("Enter");
-  await page.getByRole("button", { name: "Pause timer", exact: true }).click();
-  const handle = music.locator(".music-panel-handle");
-  await settleSidePanel();
-  const home = await timer.boundingBox();
-  const seconds = await timer.locator("strong").innerText();
-  const queueReveal = await observeMotion(music.locator(".youtube-queue-reveal"));
-  await handle.click();
-  const outward = await queueReveal("reveal");
+  await music.getByRole("button", { name: "Hide music", exact: true }).click();
+  await expect(music).toHaveAttribute("data-music-size", "hidden");
+  await expect(music.getByRole("button")).toHaveCount(1);
+  await expect(handle).toHaveAccessibleName("Show music player");
+  await expect(music.getByRole("slider")).toHaveCount(0);
+  await verifySidebar(home, 0);
+  await expect(timer.locator("strong")).toHaveText(paused);
+  await handle.press("Enter");
+  await expect(music).toHaveAttribute("data-music-size", "player");
+  await verifySidebar(home, 0);
+  await verifyFadeFooter("player-restored");
+  const queueContent = music.locator(".youtube-queue-reveal > .panel-reveal-content");
+  const queueReveal = await observeMotion(queueContent);
+  await handle.press("Space");
+  await queueReveal("reveal");
   await music.locator(".youtube-session-queue").waitFor();
+  await expect(music).toHaveAttribute("data-music-size", "playlist");
+  await verifySidebar(home, 0);
   await verifyFadeFooter("player-expanded");
-  const floating = page.getByRole("button", { name: "Resume timer", exact: true });
-  await expect(floating.locator("strong")).toHaveText(seconds);
-  await floating.click({ trial: true });
-  const clock = await floating.boundingBox();
-  const panel = await rail.boundingBox();
-  assert.ok(clock.x >= 0 && clock.x + clock.width <= panel.x && clock.y >= panel.y);
-  await expect(toggle).not.toBeVisible();
-  const queueCollapse = await observeMotion(music.locator(".youtube-queue-reveal"));
+  await expect(timer.locator("strong")).toHaveText(paused);
+  await rail.getByRole("button", { name: "Resume timer", exact: true }).click();
+  await expect
+    .poll(async () => Number(await timer.locator("strong").innerText()))
+    .toBeLessThan(Number(paused));
+  const queueCollapse = await observeMotion(queueContent);
   await handle.click();
-  const inward = await queueCollapse("collapse");
-  for (const { frames, reduced } of [outward, inward]) {
-    if (!reduced) {
-      assert.ok(
-        frames.some(({ timerX }) => timerX > clock.x + 5 && timerX < home.x - 5),
-        "Timer must move through intermediate positions in both directions",
-      );
-    }
-  }
-  await expect(timer.locator("strong")).toHaveText(seconds);
-  assert.deepEqual(await timer.boundingBox(), home);
-  await toggle.click();
-  await verifyFadeFooter("player-collapsed-utilities-hidden");
-  await toggle.click();
+  await queueCollapse("collapse");
+  await rail.getByRole("button", { name: "Pause timer", exact: true }).click();
+  await verifySidebar(home, 0);
+  assert.ok(await timer.evaluate((node, original) => node === original, originalTimer));
+  assert.ok(await music.evaluate((node, original) => node === original, originalMusic));
   await verifyFadeFooter("player-collapsed");
 };
 const tableScreenshotPath = process.env.UI_TABLE_SCREENSHOT ?? evidencePath("table");
@@ -958,15 +887,16 @@ const measureMusic = () =>
       return { x, y, width, height, bottom };
     };
     const queue = dock.querySelector(".youtube-session-queue");
+    const rail = dock.closest(".live-side-panel.has-live-utilities");
     return {
       dock: box(dock),
-      rail:
-        getComputedStyle(dock.parentElement).position === "fixed" ? box(dock.parentElement) : null,
-      seek: box(dock.querySelector(":scope > .music-seek-bar")),
+      rail: rail ? box(rail) : null,
+      timer: rail ? box(rail.querySelector(".timer-panel")) : null,
+      seek: box(dock.querySelector(".music-seek-bar")),
       controls: [
-        dock.querySelector(".music-panel-handle"),
-        dock.querySelector(":scope > .live-music-controls"),
-        ...dock.querySelectorAll(":scope > .live-music-controls button"),
+        dock.querySelector(".music-dock-heading"),
+        dock.querySelector(".live-music-controls"),
+        ...dock.querySelectorAll(".live-music-controls button"),
       ].map(box),
       video: box(dock.querySelector(".youtube-player-video")),
       queue: queue ? box(queue.closest(".youtube-queue-reveal")) : null,
@@ -1006,7 +936,8 @@ const readRailMaterial = () =>
 
 const verifyMusicExpansion = async (label, expectedRows = 5) => {
   const handle = page.getByRole("button", { name: "Music player panel handle", exact: true });
-  await page.locator(".youtube-queue-reveal").waitFor({ state: "hidden" });
+  const queue = page.locator(".youtube-session-queue");
+  await queue.waitFor({ state: "hidden" });
   await settleSidePanel();
   await assertLiveMusicSource(page, "youtube");
   const compact = await measureMusic();
@@ -1046,6 +977,10 @@ const verifyMusicExpansion = async (label, expectedRows = 5) => {
       `Playlist picker must fit beside Session queue: ${JSON.stringify(headingGeometry)}`,
     );
   const expanded = await measureMusic();
+  if (compact.timer) await verifySidebar(compact.timer, 0);
+  if (label !== "setup") {
+    await liveAdvance.getByRole("button", { name: "Mafia asleep" }).click({ trial: true });
+  }
   await page.screenshot({
     path: screenshotPath.replace(/\.png$/i, `-music-${label}.png`),
     fullPage: true,
@@ -1068,7 +1003,7 @@ const verifyMusicExpansion = async (label, expectedRows = 5) => {
     expanded.dock.y < 0 ||
     expanded.dock.bottom > expanded.viewportHeight + 1 ||
     (expanded.rail &&
-      (!near(expanded.dock.y, expanded.rail.y) ||
+      (expanded.dock.y < expanded.timer.bottom ||
         !near(expanded.dock.bottom, expanded.rail.bottom))) ||
     !near(expanded.controls[0].bottom, expanded.video.y) ||
     !near(expanded.video.bottom, expanded.queue.y) ||
@@ -1079,10 +1014,9 @@ const verifyMusicExpansion = async (label, expectedRows = 5) => {
     expanded.seek.height <= 0
   ) {
     throw new Error(
-      `Expanded music must fill the rail and stay bounded (${label}): ${JSON.stringify({ compact, expanded })}`,
+      `Expanded music must stay bounded beneath the timer (${label}): ${JSON.stringify({ compact, expanded })}`,
     );
   }
-  const queue = page.locator(".youtube-queue-reveal > .panel-reveal-content");
   const scroll = await queue.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
     return { top: element.scrollTop, height: element.clientHeight, content: element.scrollHeight };
@@ -1102,8 +1036,9 @@ const verifyMusicExpansion = async (label, expectedRows = 5) => {
     changedTouches: [{ identifier: 4, clientX: 102, clientY: 100 }],
   });
   await page.locator(".youtube-dock:not(.is-expanded)").waitFor();
-  await handle.dispatchEvent("click"); // Consume the swipe's compatibility click.
-  await page.locator(".youtube-queue-reveal").waitFor({ state: "hidden" });
+  await handle.dispatchEvent("click", { detail: 1 }); // Consume the swipe's compatibility click.
+  await queue.waitFor({ state: "hidden" });
+  if (compact.timer) await verifySidebar(compact.timer, 0);
   if (await picker.isVisible()) throw new Error("Collapsed player exposes playlist picker");
   if (
     !(await player.evaluate(
@@ -1157,6 +1092,7 @@ const coreTargetSelectors = [
   ".timer-panel button",
   ".nomination-panel button",
   ".panel-swipe-handle",
+  ".music-hide",
   ".live-music-controls button",
   ".table-swipe-menu button",
 ];
@@ -1646,25 +1582,17 @@ const assertCanonicalState = (state) => {
 await page.exposeFunction("__mafiaVerifierAssertCanonical", (state) => {
   assertCanonicalState(state);
 });
+const { runFederationScenarios, currentSetupState, expectedBallotAction, tableActionCheck } =
+  await tsImport("./verify-federation-ui.mjs", import.meta.url);
+const liveAdvance = page.locator(".live-side-panel .timer-advance");
+const checkAction = tableActionCheck(page);
 const assertBallotFinishAvailability = async (state, label) => {
   assertCanonicalState(state);
-  let determined = false;
-  try {
-    domain.resolveVote(state.game);
-    determined = true;
-  } catch {
-    /* unresolved or disputed */
-  }
-  if (
-    (await page.getByRole("button", { name: "Finish voting", exact: true }).isEnabled()) !==
-    determined
-  )
-    throw new Error(`${label}: Finish differs from canonical ballot resolvability`);
+  const action = expectedBallotAction(state.game);
+  const buttons = liveAdvance.locator("button");
+  await expect(buttons, label).toHaveText(action ? [action] : []);
+  if (action) await expect(buttons, label).toBeEnabled();
 };
-const { runFederationScenarios, currentSetupState } = await tsImport(
-  "./verify-federation-ui.mjs",
-  import.meta.url,
-);
 const federationApi = {
   sessions: mockSessions,
   clean: assertNoPageErrors,
@@ -1871,7 +1799,7 @@ try {
   await restoreCurrentSetup();
   if (process.env.UI_SIDE_PANEL_ONLY === "1") {
     await selectYouTubePlayer(page);
-    await verifyUtilityToggle();
+    await verifyFixedTimer();
     await page.getByRole("button", { name: "Select available players" }).click();
     const available = page.getByRole("button", { name: /^Mark UI Player \d+ available$/ });
     for (let index = 0; index < 11; index += 1) await available.first().click();
@@ -1885,7 +1813,7 @@ try {
     await page.getByRole("button", { name: "Start game", exact: true }).click();
     await page.getByRole("heading", { name: "Role giveaway" }).waitFor();
     await verifyFadeFooter("live-collapsed");
-    await verifyUtilityToggle();
+    await verifyFixedTimer();
     const fullscreen = page.getByRole("button", { name: "Enter fullscreen" });
     if (await fullscreen.isVisible()) {
       await fullscreen.click();
@@ -1945,24 +1873,19 @@ try {
       );
     }
     await verifyFadeFooter("nominees-supported");
-    const utilities = page.locator("#game-utility-panels > .panel-reveal-content");
-    const scroll = await utilities.evaluate((element) => {
-      element.scrollTop = element.scrollHeight;
-      const bounds = element.getBoundingClientRect();
-      const last = element.querySelector(".nomination-panel li:last-child").getBoundingClientRect();
-      return {
-        top: element.scrollTop,
-        height: element.clientHeight,
-        content: element.scrollHeight,
-        lastVisible: last.top >= bounds.top && last.bottom <= bounds.bottom + 1,
-      };
-    });
-    if (!scroll.lastVisible || (scroll.content > scroll.height + 1 && scroll.top <= 0)) {
-      throw new Error(
-        `Last nominee is not reachable above the fade footer: ${JSON.stringify(scroll)}`,
-      );
+    const timerHome = await page.locator(".timer-panel").boundingBox();
+    await verifySidebar(timerHome, 3);
+    const nextPlayer = liveAdvance.getByRole("button", { name: "Next player", exact: true });
+    for (const count of [4, 5]) {
+      await nextPlayer.click();
+      const current = await page.locator(".player-seat.is-current .seat-name").innerText();
+      await page.getByRole("button", { name: `Nominate ${current}`, exact: true }).click();
+      await verifySidebar(timerHome, count);
+      const last = page.locator(".live-side-panel .nomination-panel li:last-child");
+      await last.scrollIntoViewIfNeeded();
+      await expect(last).toBeInViewport({ ratio: 0.95 });
+      await verifyFadeFooter(`nominees-${count}`);
     }
-    await verifyFadeFooter("utilities-scrolled");
     await page.getByRole("button", { name: "Open Manage menu" }).click();
     await enterManageSection(page, "details");
     await page.locator("#manage-menu-drawer select").selectOption("ru");
@@ -1977,8 +1900,36 @@ try {
     await assertLiveMusicSource(page, "youtube", "ru");
     await page.locator(".music-panel-handle").click();
     await verifyFadeSafeAreas("russian-nominees");
+    await page.locator(".manage-toolbar-button").click();
+    await enterManageSection(page, "details", "ru");
+    await page.locator("#manage-menu-drawer select").selectOption("en");
+    await page.locator('html[lang="en"]').waitFor();
+    await page.getByRole("button", { name: "Close Manage menu" }).click();
+    while (await nextPlayer.count()) await nextPlayer.click();
+    await liveAdvance.getByRole("button", { name: "Begin voting" }).click();
+    await page.locator(".music-panel-handle").click();
+    await expect(page.locator(".youtube-session-queue")).toBeVisible();
+    await verifySidebar(timerHome, 5);
+    const order = page.locator(".live-side-panel").getByRole("region", { name: "Voting order" });
+    const nominees = order.getByRole("button");
+    await expect(nominees).toHaveCount(5);
+    await checkAction("Next candidate");
+    await nominees.last().click();
+    await expect(nominees.last()).toHaveAttribute("aria-pressed", "true");
+    await expect(order.locator(".nomination-total").last()).toHaveText("10");
+    await nominees.first().click();
+    await expect(nominees.first()).toHaveAttribute("aria-pressed", "true");
+    await expect(firstRow.locator(".nomination-support-count")).toHaveText("+1");
+    await checkAction("Finish voting");
+    await liveAdvance.getByRole("button", { name: "Finish voting" }).click({ trial: true });
+    await expect(page.locator(".youtube-session-queue")).toBeVisible();
+    await page.getByRole("button", { name: "Hide music", exact: true }).click();
+    await verifySidebar(timerHome, 5);
+    await page.getByRole("button", { name: "Show music player" }).click();
+    await verifySidebar(timerHome, 5);
+    await checkAction("Finish voting");
     assertNoPageErrors();
-    console.log("Utility toggle verification: PASS");
+    console.log("Fixed timer, voting order and music verification: PASS");
     stage("complete");
     await browser.close();
     process.exit(0);
@@ -2454,14 +2405,13 @@ try {
       return {
         main: box(".table-workspace"),
         rail: box(".live-side-panel.has-live-utilities"),
-        upperGrip: box(".utility-panels-toggle"),
+        inset: parseFloat(getComputedStyle(rail).getPropertyValue("--rail-inset")),
         timerSection: box('.utility-panel-section[data-panel="timer"]'),
         votingSection: box('.utility-panel-section[data-panel="voting"]'),
         timer: box(".timer-panel"),
         voting: box(".nomination-panel"),
         music: box(".live-side-panel .youtube-dock"),
         railStyle: style(".live-side-panel.has-live-utilities"),
-        upperGripStyle: style(".utility-panels-toggle"),
         votingStyle: style('.utility-panel-section[data-panel="voting"]'),
         musicStyle: style(".live-side-panel .youtube-dock"),
         handles: [...rail.querySelectorAll(".panel-swipe-handle")].map((element) => {
@@ -2509,10 +2459,12 @@ try {
       );
     }
     if (
-      !near(sidePanelGeometry.timer.left - sidePanelGeometry.rail.left, 8) ||
-      !near(sidePanelGeometry.rail.right - sidePanelGeometry.timer.right, 8) ||
-      !near(sidePanelGeometry.voting.left - sidePanelGeometry.rail.left, 8) ||
-      !near(sidePanelGeometry.rail.right - sidePanelGeometry.voting.right, 8) ||
+      sidePanelGeometry.inset < 7 ||
+      !near(sidePanelGeometry.timer.top - railContent.top, sidePanelGeometry.inset) ||
+      !near(sidePanelGeometry.timer.left - railContent.left, sidePanelGeometry.inset) ||
+      !near(railContent.right - sidePanelGeometry.timer.right, sidePanelGeometry.inset) ||
+      !near(sidePanelGeometry.voting.left - railContent.left, sidePanelGeometry.inset) ||
+      !near(railContent.right - sidePanelGeometry.voting.right, sidePanelGeometry.inset) ||
       !near(sidePanelGeometry.music.width, railContent.width)
     ) {
       throw new Error(
@@ -2522,20 +2474,13 @@ try {
       );
     }
     if (
-      !near(sidePanelGeometry.upperGrip.left, railContent.left, 0.1) ||
-      !near(sidePanelGeometry.upperGrip.right, railContent.right, 0.1) ||
-      !near(sidePanelGeometry.upperGrip.top, railContent.top, 0.1) ||
       !near(sidePanelGeometry.music.left, railContent.left, 0.1) ||
       !near(sidePanelGeometry.music.right, railContent.right, 0.1) ||
       !near(sidePanelGeometry.music.bottom, railContent.bottom, 0.1)
     ) {
-      throw new Error(
-        `Top grip and music must meet the pane edges: ${JSON.stringify(sidePanelGeometry)}`,
-      );
+      throw new Error(`Music must meet the pane edges: ${JSON.stringify(sidePanelGeometry)}`);
     }
     if (
-      sidePanelGeometry.upperGripStyle.borderTopLeftRadius !== 0 ||
-      sidePanelGeometry.upperGripStyle.borderTopRightRadius !== 0 ||
       sidePanelGeometry.musicStyle.borderLeftWidth !== 0 ||
       sidePanelGeometry.musicStyle.borderRightWidth !== 0 ||
       sidePanelGeometry.musicStyle.borderBottomWidth !== 0
@@ -2546,16 +2491,17 @@ try {
     }
     if (
       sidePanelGeometry.votingStyle.borderTopWidth !== 0 ||
-      sidePanelGeometry.votingSection.top - sidePanelGeometry.timerSection.bottom < 28
+      sidePanelGeometry.votingSection.top <= sidePanelGeometry.timerSection.bottom ||
+      sidePanelGeometry.votingSection.bottom > sidePanelGeometry.music.top + 1
     ) {
       throw new Error(
-        `Voting must be borderless and separated from the timer by 28px: ${JSON.stringify(
+        `Voting must fit between the timer actions and music without a border: ${JSON.stringify(
           sidePanelGeometry,
         )}`,
       );
     }
     if (
-      sidePanelGeometry.handles.length !== 2 ||
+      sidePanelGeometry.handles.length !== 1 ||
       sidePanelGeometry.handles.some(({ width, height }) => width < 44 || height < 44)
     ) {
       throw new Error(
@@ -2568,12 +2514,8 @@ try {
       );
     }
 
-    await page.getByRole("button", { name: "Hide timer and voting" }).click();
-    await page
-      .locator('#game-utility-panels[data-expanded="false"][inert]')
-      .waitFor({ state: "attached" });
-    await page.locator("#game-utility-panels").waitFor({ state: "hidden" });
-    await page.getByRole("button", { name: "Show timer and voting" }).click();
+    const timerHome = await page.locator(".timer-panel").boundingBox();
+    await verifySidebar(timerHome, 1);
     await page.getByRole("region", { name: "Timer controls" }).waitFor();
     await page.getByRole("region", { name: "Voting order" }).waitFor();
 
@@ -2601,28 +2543,43 @@ try {
       await assertVoteCountTypography(page);
       await assertAccessibleControls("Matrix ballot");
       await assertCoreTargets("Matrix ballot");
-      const voteGeometry = await page.locator(".table-vote-center").evaluate((center) => {
-        const count = center.querySelector("span:last-child")?.getBoundingClientRect();
-        const advance = document.querySelector(".table-advance button")?.getBoundingClientRect();
+      await verifySidebar(timerHome, 2);
+      await checkAction("Next candidate");
+      const voteGeometry = await page.locator(".table-vote-center").evaluate(async (center) => {
+        await document.fonts.ready;
+        const board = center.closest(".table-workspace").getBoundingClientRect();
+        const advance = document
+          .querySelector(".live-side-panel .timer-advance button")
+          .getBoundingClientRect();
+        const measure = () => {
+          const count = center.querySelector("span:last-child").getBoundingClientRect();
+          return {
+            count: count.toJSON(),
+            inside:
+              count.left >= board.left &&
+              count.right <= board.right &&
+              count.top >= board.top &&
+              count.bottom <= board.bottom,
+            gap: Math.max(
+              advance.left - count.right,
+              count.left - advance.right,
+              advance.top - count.bottom,
+              count.top - advance.bottom,
+            ),
+          };
+        };
         const identity = center.querySelector(".voting-candidate-identity");
         const original = identity.textContent;
         try {
+          const normal = measure();
           // Exercise the permitted three-line identity, not a randomly short drawn name.
           identity.textContent = "#10 A candidate with a longer display name";
-          return {
-            countBottom: count?.bottom ?? 0,
-            advanceTop: advance?.top ?? 0,
-            longNameCountBottom: center.querySelector("span:last-child").getBoundingClientRect()
-              .bottom,
-          };
+          return [normal, measure()];
         } finally {
           identity.textContent = original;
         }
       });
-      if (
-        Math.max(voteGeometry.countBottom, voteGeometry.longNameCountBottom) + 4 >
-        voteGeometry.advanceTop
-      ) {
+      if (voteGeometry.some(({ inside, gap }) => !inside || gap < 4)) {
         await page.screenshot({
           path: tableScreenshotPath.replace(/\.png$/i, "-count-overlap.png"),
         });
@@ -2637,10 +2594,12 @@ try {
                 .map((animation) => animation.finished.catch(() => undefined)),
             );
             const count = center.querySelector("span:last-child").getBoundingClientRect();
-            const advance = document.querySelector(".table-advance button").getBoundingClientRect();
+            const advance = document
+              .querySelector(".live-side-panel .timer-advance button")
+              .getBoundingClientRect();
             return {
-              countBottom: count.bottom,
-              advanceTop: advance.top,
+              count: count.toJSON(),
+              advance: advance.toJSON(),
               text: center.textContent,
               transform: getComputedStyle(center).transform,
               rootFont: getComputedStyle(document.documentElement).fontSize,
@@ -2664,13 +2623,11 @@ try {
       );
       await assertCoreLayout("Matrix ballot", ballotSelectors);
       if (viewportWidth === 1000) {
-        const utilities = page.locator("#game-utility-panels > .panel-reveal-content");
+        const utilities = page.locator(".live-side-panel .nomination-panel ol");
         const scroll = await utilities.evaluate((panel) => {
           panel.scrollTop = panel.scrollHeight;
           const bounds = panel.getBoundingClientRect();
-          const last = panel
-            .querySelector(".nomination-panel li:last-child")
-            .getBoundingClientRect();
+          const last = panel.querySelector("li:last-child").getBoundingClientRect();
           return {
             scrolled: panel.scrollTop,
             content: panel.scrollHeight,
@@ -2679,12 +2636,12 @@ try {
           };
         });
         if (!scroll.lastVisible || (scroll.content > scroll.height + 1 && scroll.scrolled <= 0)) {
-          throw new Error(
-            `Compact utility scroller cannot reach the last nominee: ${JSON.stringify(scroll)}`,
-          );
+          throw new Error(`Voting order cannot reach the last nominee: ${JSON.stringify(scroll)}`);
         }
         await assertCoreLayout("Matrix compact final nominee/footer", [
           ".nomination-panel li:last-child .nomination-row-target",
+          ".live-side-panel .timer-advance button",
+          ".timer-panel button",
           ".live-music-controls button",
         ]);
         await utilities.evaluate((panel) => {
@@ -2709,9 +2666,8 @@ try {
       if ((await candidates.nth(0).getAttribute("aria-pressed")) !== "true") {
         throw new Error("Keyboard nominee selection did not set a non-color pressed state");
       }
-      if (await page.getByRole("button", { name: "Finish voting" }).isEnabled()) {
-        throw new Error("Selecting the first nominee must not finish an unassigned ballot");
-      }
+      await checkAction("Next candidate");
+      await expect(liveAdvance.getByRole("button", { name: "Next candidate" })).toBeEnabled();
       const afterNavigation = await snapshot();
       const navigationEvents = afterNavigation.events.slice(beforeNavigation.events.length);
       if (
@@ -2748,7 +2704,8 @@ try {
         throw new Error("Tapping selected voter did not remove the assignment");
       }
       await candidates.nth(1).click();
-      const finish = page.getByRole("button", { name: "Finish voting" });
+      await checkAction("Finish voting");
+      const finish = liveAdvance.getByRole("button", { name: "Finish voting" });
       if (!(await finish.isEnabled()))
         throw new Error("Deliberate last nominee selection did not fill the remainder");
       await voter.click();
@@ -2769,6 +2726,7 @@ try {
         .click();
       const ballotVoter = page.locator(`.seat-anchor[data-seat="${voterSeat}"] .player-seat`);
       await ballotVoter.click();
+      await checkAction("Finish voting");
       if (!(await finish.isEnabled()))
         throw new Error("Corrected earlier nominee ballot is incomplete");
       await assertAccessibleControls("Matrix corrected ballot");
@@ -3538,14 +3496,16 @@ try {
     );
     const votingScreenshotPath = tableScreenshotPath.replace(/\.png$/i, "-voting.png");
     await page.screenshot({ path: votingScreenshotPath, fullPage: true });
-    await page.getByRole("button", { name: "Next candidate" }).click();
+    await checkAction("Next candidate");
+    await liveAdvance.getByRole("button", { name: "Next candidate" }).click();
     const autoVotingHighlight = page.locator(".player-seat.is-current");
     if ((await autoVotingHighlight.count()) !== 8) {
       throw new Error("Every auto-assigned voter for the final candidate must be highlighted");
     }
     const autoVotingScreenshotPath = tableScreenshotPath.replace(/\.png$/i, "-voting-auto.png");
     await page.screenshot({ path: autoVotingScreenshotPath, fullPage: true });
-    const finishVoting = page.getByRole("button", { name: "Finish voting" });
+    await checkAction("Finish voting");
+    const finishVoting = liveAdvance.getByRole("button", { name: "Finish voting" });
     if (!(await finishVoting.isEnabled())) throw new Error("A complete ballot must be finishable");
     const removedVoter = autoVotingHighlight.first();
     const removedVoterName = await removedVoter.locator(".seat-name").innerText();
@@ -3710,14 +3670,25 @@ try {
     await page.getByRole("button", { name: "Confirm discipline", exact: true }).click();
     await expect(page.getByRole("button", { name: /Announce removal/ })).toHaveCount(0);
     const cancellation = page.getByRole("status", { name: "Voting cancelled" });
-    await cancellation.waitFor();
-    if (
-      !(await cancellation.innerText()).includes(
-        "A disciplinary removal cancels this day’s ballot under the rules. Proceed to night without a voted-out player or farewell speech.",
-      )
-    ) {
-      throw new Error("The cancelled voting screen must explain the red-card reason");
-    }
+    await expect(cancellation).toHaveText("Voting cancelled");
+    const explain = page.getByRole("button", { name: "Why was voting cancelled?", exact: true });
+    await expect(explain).toHaveAttribute("aria-haspopup", "dialog");
+    await expect(explain).toHaveText("");
+    const cancelledState = () =>
+      page.evaluate(
+        () => JSON.parse(localStorage.getItem("mafia-dashboard.game-session.v5")).current.state,
+      );
+    const beforeRuling = await cancelledState();
+    await explain.click();
+    const book = page.locator("dialog.rules-sketchbook[open]");
+    await expect(book.locator(".rs-body[data-reading-key='discipline'] mark")).toHaveText(
+      "Removal may cancel the current or next eligible ballot — not a series of future ballots.",
+    );
+    await page.keyboard.press("Escape");
+    await expect(book).toHaveCount(0);
+    await expect(cancellation).toBeVisible();
+    assert.deepEqual(await cancelledState(), beforeRuling);
+    await checkAction("Begin night");
     const cancellationScreenshotPath = tableScreenshotPath.replace(
       /\.png$/i,
       "-voting-cancelled.png",
@@ -3783,6 +3754,10 @@ try {
       .locator("button.player-seat.status-active")
       .filter({ has: page.getByRole("img", { name: "citizen", exact: true }) })
       .first();
+    const targetName = await targetCard.locator(".seat-name").innerText();
+    const targetSeat = await targetCard.evaluate((card) =>
+      Number(card.closest(".seat-anchor").dataset.seat),
+    );
     await targetCard.click();
     if ((await page.locator(".shooter-button.is-selected").count()) !== shooterCount) {
       throw new Error("Clicking a player card must assign every active Mafia shot");
@@ -3846,7 +3821,8 @@ try {
     await page.locator(".timeline-marker").first().click();
     await page.getByRole("button", { name: "Back" }).click();
     await page.getByRole("heading", { name: "Mafia shots" }).waitFor();
-    const evaluateShots = page.getByRole("button", { name: "Evaluate Mafia shots" });
+    await checkAction("Observed multiple shooting", "Evaluate Mafia shots");
+    const evaluateShots = liveAdvance.getByRole("button", { name: "Evaluate Mafia shots" });
     const assignmentSummary = await page.locator(".table-night-center strong").innerText();
     const selectedAfterTimeline = await page.locator(".shooter-button.is-selected").count();
     const evaluateDisabled = await evaluateShots.isDisabled();
@@ -3908,44 +3884,42 @@ try {
         `Evaluating Mafia shots must log one accepted resolution containing all ${shooterCount} shots: ${logCountBeforeShots} -> ${logCountAfterEvaluation}`,
       );
     }
-    const resultGeometry = await page.locator(".table-night-center").evaluate((center) => {
-      const resultCard = center.querySelector(".night-miss-card, .deceased-player-card");
-      if (!(resultCard instanceof HTMLElement)) throw new Error("Expected the Mafia result card");
-      const card = resultCard.getBoundingClientRect();
+    assert.equal(acceptedShotEvent.payload.result.kind, "kill");
+    assert.equal(acceptedShotEvent.payload.result.targetSeat, targetSeat);
+    const result = page.getByRole("status", { name: "Deceased player", exact: true });
+    await expect(result.locator("strong")).toHaveText(`#${targetSeat} ${targetName}`);
+    const resultGeometry = await result.evaluate((status) => {
+      const bounds = status.getBoundingClientRect();
+      const center = status.closest(".table-center").getBoundingClientRect();
+      const style = getComputedStyle(status);
       return {
-        cardLeft: card.left,
-        cardWidth: card.width,
-        centerLeft: center.getBoundingClientRect().left,
-        centerWidth: center.getBoundingClientRect().width,
+        bounds: bounds.toJSON(),
+        center: center.toJSON(),
+        border: style.borderTopWidth,
+        background: style.backgroundImage,
       };
     });
+    assert.equal(resultGeometry.border, "0px");
+    assert.equal(resultGeometry.background, "none");
+    assert.ok(resultGeometry.bounds.left >= resultGeometry.center.left - 1);
+    assert.ok(resultGeometry.bounds.right <= resultGeometry.center.right + 1);
     const mafiaResultScreenshotPath = tableScreenshotPath.replace(/\.png$/i, "-mafia-result.png");
     await page.screenshot({ path: mafiaResultScreenshotPath, fullPage: true });
-    await page.getByRole("button", { name: "Continue night" }).click();
+    await checkAction("Continue night");
+    await liveAdvance.getByRole("button", { name: "Continue night" }).click();
     await page.getByRole("heading", { name: "Don check" }).waitFor();
     if ((await page.getByRole("button", { name: /^Red card / }).count()) !== 0) {
       throw new Error("Don check must use swipe Red without inline Red buttons");
     }
-    await page.getByRole("button", { name: "Skip Don check" }).click();
+    await checkAction("Skip Don check", "Don check");
+    await liveAdvance.getByRole("button", { name: "Skip Don check" }).click();
     await page.getByRole("heading", { name: "Sheriff check" }).waitFor();
     if ((await page.getByRole("button", { name: /^Red card / }).count()) !== 0) {
       throw new Error("Sheriff check must use swipe Red without inline Red buttons");
     }
-    await page.getByRole("button", { name: "Skip Sheriff check" }).click();
-    await page.getByRole("heading", { name: "Night complete" }).waitFor();
-    if ((await page.locator(".night-miss-card, .deceased-player-card").count()) !== 1) {
-      throw new Error("Night complete must retain the evaluated Mafia result");
-    }
-    if ((await page.getByRole("button", { name: /^Red card / }).count()) !== 0) {
-      throw new Error("Night complete must not show direct red-card buttons above player cards");
-    }
-    const nightCompleteScreenshotPath = tableScreenshotPath.replace(
-      /\.png$/i,
-      "-night-complete.png",
-    );
-    await page.screenshot({ path: nightCompleteScreenshotPath, fullPage: true });
+    await checkAction("Skip Sheriff check", "Sheriff check");
+    await liveAdvance.getByRole("button", { name: "Skip Sheriff check" }).click();
     stage("header-best-move");
-    await page.getByRole("button", { name: "Record Best Move", exact: true }).click();
     await page.getByRole("heading", { name: "Best move" }).waitFor();
     const postNightHighlight = page.locator(".player-seat.is-voting-highlight");
     if ((await postNightHighlight.count()) !== 1) {
@@ -3966,10 +3940,8 @@ try {
         .slice(0, 3)
         .map((p) => p.seat);
     });
-    assert.deepEqual(await page.locator(".table-advance button").allTextContents(), [
-      "Record Best Move",
-      "Skip Best Move",
-    ]);
+    await checkAction("Skip Best Move", "Record Best Move");
+    await expect(liveAdvance.getByRole("button", { name: "Skip Best Move" })).toBeEnabled();
     assert.equal(await page.locator(".table-stage input, .table-stage select").count(), 0);
     assert.equal(
       await page.getByRole("button", { name: "Record Best Move", exact: true }).isDisabled(),
@@ -3998,7 +3970,16 @@ try {
     assert.equal(recordedBestMove.events.at(-1).type, "best-move.recorded");
     assert.deepEqual(recordedBestMove.events.at(-1).payload, {});
     assertCanonicalProjection(domain, getActiveBranch, recordedBestMove);
-    await page.getByRole("button", { name: "Announce morning", exact: true }).click();
+    await page.getByRole("heading", { name: "Night complete" }).waitFor();
+    await expect(result.locator("strong")).toHaveText(`#${targetSeat} ${targetName}`);
+    await expect(page.getByRole("button", { name: /^Red card / })).toHaveCount(0);
+    await checkAction("Announce morning");
+    const nightCompleteScreenshotPath = tableScreenshotPath.replace(
+      /\.png$/i,
+      "-night-complete.png",
+    );
+    await page.screenshot({ path: nightCompleteScreenshotPath, fullPage: true });
+    await liveAdvance.getByRole("button", { name: "Announce morning", exact: true }).click();
     await page.getByRole("heading", { name: "Goodbye speech" }).waitFor();
     if ((await page.locator(".player-seat.is-voting-highlight").count()) !== 1) {
       throw new Error("The night victim must stay brightly highlighted during the goodbye speech");
@@ -4043,14 +4024,17 @@ try {
       await page.locator(".club-playing-card:not(.new-club-card)").first().click();
     await page.waitForTimeout(950);
     await page.getByRole("heading", { name: "Car-crash decision" }).waitFor();
-    await page.getByText("Eliminate all players voting").waitFor();
+    await expect(page.getByRole("status", { name: "Car-crash decision" })).toContainText(
+      "Eliminate-all vote",
+    );
     if (
       (await page.getByRole("button", { name: /^Eliminate (all|both) nominees$/ }).count()) !== 0 ||
       (await page.getByRole("button", { name: /^Keep (all|both) nominees$/ }).count()) !== 0
     ) {
       throw new Error("The eliminate-all ballot must not expose separate Eliminate/Keep buttons");
     }
-    const zeroVoteResolve = page.getByRole("button", { name: "Resolve car crash" });
+    await checkAction("Finish voting");
+    const zeroVoteResolve = liveAdvance.getByRole("button", { name: "Finish voting" });
     if (!(await zeroVoteResolve.isEnabled())) {
       throw new Error("Zero eliminate-all votes must be immediately resolvable");
     }
@@ -4115,7 +4099,8 @@ try {
     ) {
       throw new Error("Car-crash voting must retain every active player's downward-foul route");
     }
-    await page.getByRole("button", { name: "Resolve car crash" }).click();
+    await checkAction("Finish voting");
+    await liveAdvance.getByRole("button", { name: "Finish voting" }).click();
     await page.getByRole("heading", { name: "Car crash result" }).waitFor();
     await page.getByRole("status", { name: "Car-crash result" }).getByText("Eliminated").waitFor();
     if (
@@ -4172,15 +4157,12 @@ try {
     if ((await page.locator(".club-playing-card:not(.new-club-card)").count()) > 0)
       await page.locator(".club-playing-card:not(.new-club-card)").first().click();
     await page.waitForTimeout(950);
-    const assertDeceasedOwnerCheckActions = async (expected) => {
-      const phaseActions = (
-        await page.locator(".table-advance button:visible").allTextContents()
-      ).map((text) => text.trim());
+    const assertDeceasedOwnerCheckActions = async (label) => {
+      await checkAction(`Skip ${label}`, label);
+      await expect(liveAdvance.getByRole("button", { name: label, exact: true })).toBeDisabled();
+      await expect(liveAdvance.getByRole("button", { name: `Skip ${label}` })).toBeEnabled();
+      await expect(page.getByRole("button", { name: new RegExp(`^${label} `) })).toHaveCount(10);
       if (
-        JSON.stringify(phaseActions) !==
-          JSON.stringify(["Select a player to continue", expected]) ||
-        (await page.getByRole("button", { name: "Select a player to continue" }).isEnabled()) ||
-        !(await page.getByRole("button", { name: expected }).isEnabled()) ||
         (await page.locator(".player-seat.status-eliminated.is-night-check-highlight").count()) !==
           1 ||
         (await page.locator(".player-seat.status-active:enabled").count()) === 0 ||
@@ -4189,17 +4171,17 @@ try {
         (await page.getByRole("button", { name: /^Red card |^Foul / }).count()) !== 0
       ) {
         throw new Error(
-          `A same-night deceased check owner must retain a playable check and ${expected} without direct discipline actions: ${JSON.stringify(phaseActions)}`,
+          `A same-night deceased owner must retain a playable ${label} without direct discipline actions`,
         );
       }
     };
     await page.getByRole("heading", { name: "Don check" }).waitFor();
-    await assertDeceasedOwnerCheckActions("Skip Don check");
+    await assertDeceasedOwnerCheckActions("Don check");
     const deadDonScreenshotPath = tableScreenshotPath.replace(/\.png$/i, "-dead-don-check.png");
     await page.screenshot({ path: deadDonScreenshotPath, fullPage: true });
     await page.getByRole("button", { name: "Skip Don check" }).click();
     await page.getByRole("heading", { name: "Sheriff check" }).waitFor();
-    await assertDeceasedOwnerCheckActions("Skip Sheriff check");
+    await assertDeceasedOwnerCheckActions("Sheriff check");
     const deadSheriffScreenshotPath = tableScreenshotPath.replace(
       /\.png$/i,
       "-dead-sheriff-check.png",
@@ -4405,20 +4387,19 @@ try {
         .click();
     }
     await page.getByRole("button", { name: "Begin Mafia planning stage" }).click();
-    await verifyMusicExpansion("live-utilities-visible");
-    await page.getByRole("button", { name: "Hide timer and voting" }).click();
-    await verifyMusicExpansion("live-utilities-hidden");
+    await verifyMusicExpansion("live-player");
+    const home = await page.locator(".timer-panel").boundingBox();
+    await page.getByRole("button", { name: "Hide music", exact: true }).click();
+    await verifySidebar(home, 0);
+    await page.getByRole("button", { name: "Show music player", exact: true }).click();
     for (const count of [0, 4, 40]) {
       await queueHandle.click();
       await page
         .getByRole("combobox", { name: "YouTube Music playlist" })
         .selectOption(`test-queue-${count}`);
       await queueHandle.click();
-      await verifyMusicExpansion(`live-hidden-${count}`, count);
-      // Exercise both layout states; portrait's existing utility grip can sit behind the dock.
-      await page.getByRole("button", { name: "Show timer and voting" }).dispatchEvent("click");
-      await verifyMusicExpansion(`live-visible-${count}`, count);
-      await page.getByRole("button", { name: "Hide timer and voting" }).dispatchEvent("click");
+      await verifyMusicExpansion(`live-${count}`, count);
+      await verifySidebar(home, 0);
     }
     assertNoPageErrors();
     console.log("Focused music geometry verification: PASS");

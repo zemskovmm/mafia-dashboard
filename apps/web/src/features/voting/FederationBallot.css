@@ -26,12 +26,68 @@
   font-size: 0.85rem;
 }
 
-.federation-skip-explanation {
+.table-center .lift-summary {
+  gap: 5px;
+}
+
+.table-center .lift-summary .short-ruling {
+  font-size: clamp(1rem, 2.8cqw, 1.4375rem);
+  line-height: 1.12;
+}
+
+.lift-summary > small {
+  font-size: 0.875rem;
+  color: #cad5cd;
+}
+
+.short-ruling,
+.ledger-phase-bar .ledger-prompt > .short-ruling {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: min(250px, 100%);
+  color: white;
+  font-size: 1.4375rem;
+  line-height: 1.2;
+  text-align: right;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+/* A help icon, not a second glass phase action. */
+:is(.table-center, .ledger-prompt) .short-ruling > button,
+.app-shell[data-glass-settings]
+  :is(.table-center, .ledger-prompt)
+  .short-ruling
+  > button[aria-haspopup] {
+  --host-glass-button: 0;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  max-width: 48px;
+  height: 48px;
   min-height: 48px;
-  max-height: 72px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  padding: 0;
+  color: #f3d996;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  cursor: help;
+
+  &:hover {
+    background: #ffdf8a1c;
+  }
+}
+
+.short-ruling svg {
+  width: 29px;
+  height: 29px;
 }
 
 .federation-ballot-tools button,

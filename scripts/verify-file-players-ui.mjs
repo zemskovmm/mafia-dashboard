@@ -151,11 +151,13 @@ function fileDeck(page, source) {
   return {
     name,
     region,
-    toggle: region.getByRole("button", { name: `${name} playlist`, exact: true }),
+    toggle: page
+      .locator(".music-dock")
+      .getByRole("button", { name: `${name} playlist`, exact: true }),
     rows: region.getByRole("listitem"),
     add: region.getByRole("button", { name: "Add music", exact: true }),
     range: region.getByRole("slider", { name: `${name} position`, exact: true }),
-    audio: region.locator("audio"),
+    audio: page.locator(`.music-dock [data-deck="${source}"] audio`),
     fadeIn: region.getByRole("button", { name: `Fade in ${controlName}`, exact: true }),
     quickFade: region.getByRole("button", { name: `Quick fade out ${controlName}`, exact: true }),
   };
@@ -550,6 +552,8 @@ export async function verifyFilePlayers({
     const deck = decks[source];
     await prepared(deck);
     await timeline(deck.range, `${deck.name} compact`);
+    const timer = page.locator(".live-side-panel .timer-panel");
+    const home = await timer.boundingBox();
     await deck.toggle.click();
     await playlist(deck, tracks);
     await settleSidePanel();
@@ -557,9 +561,11 @@ export async function verifyFilePlayers({
     const rail = await page.locator(".live-side-panel").boundingBox();
     const player = await dock.boundingBox();
     assert.ok(
-      near(player.y, rail.y) && near(player.y + player.height, rail.y + rail.height),
-      `${deck.name} must fill the sidebar`,
+      player.y >= home.y + home.height && near(player.y + player.height, rail.y + rail.height),
+      `${deck.name} must stay below the clock and meet the bottom of the sidebar`,
     );
+    assert.deepEqual(await timer.boundingBox(), home);
+    await deck.add.click({ trial: true });
     await assertLiveMusicSource(page, source);
     await deck.region
       .getByRole("button", { name: `Select ${tracks[1].file.name}`, exact: true })
@@ -579,6 +585,13 @@ export async function verifyFilePlayers({
       assert.ok(!after.paused && after.src === before.src && after.time >= before.time);
     };
     await selectMusicSource(page, source);
+    await expectUninterrupted();
+    await dock.getByRole("button", { name: "Hide music", exact: true }).click();
+    await expect(dock.getByRole("button")).toHaveCount(1);
+    await expect(deck.range).toBeHidden();
+    await expectUninterrupted();
+    await dock.getByRole("button", { name: "Show music player", exact: true }).click();
+    await visible(deck.range);
     await expectUninterrupted();
     await deck.toggle.click();
     const extra = tone("Late addition.wav", 2, 660);
@@ -659,6 +672,16 @@ export async function verifyFilePlayers({
   assert.equal(afterCollapse.state, 1);
   assert.ok(afterCollapse.position >= beforeCollapse.position);
   const playingSeek = await seekYouTube(page, playerRange, 0.4, 1);
+
+  await dock.getByRole("button", { name: "Hide music", exact: true }).click();
+  await expect(dock.getByRole("button")).toHaveCount(1);
+  await expect(playerRange).toBeHidden();
+  await expect.poll(async () => (await youtube(page)).state).toBe(2);
+  await dock.getByRole("button", { name: "Show music player", exact: true }).click();
+  await settleSidePanel();
+  assert.equal((await youtube(page)).state, 2, "Reopening YouTube must not autoplay");
+  await playerFadeIn.click();
+  await expect.poll(async () => (await youtube(page)).state).toBe(1);
 
   await dock.getByRole("button", { name: "Quick music fade out", exact: true }).click();
   await expect.poll(async () => (await youtube(page)).state).toBe(2);

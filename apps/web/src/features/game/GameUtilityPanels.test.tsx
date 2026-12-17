@@ -147,6 +147,21 @@ describe("GameUtilityPanels", () => {
     await user.click(screen.getByRole("button", { name: "#2 Player 2" }));
     expect(onSelect).toHaveBeenCalledWith(2);
   });
+  it("scrolls only the voting list far enough to reveal a newly selected row", () => {
+    const day = nominate(createDayGame(), 1, 2);
+    const game = startVoting(nominate(completeCurrentTurn(day), 2, 3));
+    const { rerender } = render(<GameUtilityPanels game={game} />);
+    const list = screen.getByRole("list");
+    const rows = screen.getAllByRole("listitem");
+    vi.spyOn(list, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 200, 57.75));
+    vi.spyOn(rows[1]!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 56, 200, 50));
+    rerender(<GameUtilityPanels game={selectVotingCandidate(game, 3)} />);
+    expect(list.scrollTop).toBe(49);
+    vi.spyOn(rows[0]!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -48.75, 200, 50));
+    rerender(<GameUtilityPanels game={game} />);
+    expect(list.scrollTop).toBe(0);
+  });
+
   it("offers the nominee names as pressed-state buttons only for an open live ballot", async () => {
     const user = userEvent.setup();
     const onSelectVotingCandidate = vi.fn();

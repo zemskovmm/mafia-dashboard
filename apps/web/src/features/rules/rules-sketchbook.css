@@ -322,6 +322,13 @@ body.rules-sketchbook-open {
   line-height: 1.3;
   margin: 0 0 15px;
 }
+.rs-rule-item mark {
+  color: inherit;
+  background: #f7d686ae;
+  box-shadow: 0 1px #be842a;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
 .rs-margin-note {
   font-size: 18px;
   line-height: 1.25;

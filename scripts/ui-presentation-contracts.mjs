@@ -58,6 +58,27 @@ export function resolveUiMode(env) {
   return "default";
 }
 
+export function assertSidebarFrame({ timer, rail, dock, rows }, home, nominees) {
+  const keys = ["x", "y", "width", "height"];
+  const columns = new Set(rows.map(Math.round)).size;
+  if (
+    keys.some((key) => !Number.isFinite(timer[key]) || Math.abs(timer[key] - home[key]) >= 1) ||
+    timer.width <= 0 ||
+    timer.height <= 0 ||
+    timer.x < rail.x - 1 ||
+    timer.x + timer.width > rail.x + rail.width + 1 ||
+    timer.y < rail.y - 1 ||
+    timer.y + timer.height > dock.y + 1 ||
+    Math.abs(dock.y + dock.height - rail.y - rail.height) > 1 ||
+    rows.length !== nominees ||
+    columns !== (nominees >= 5 ? 2 : nominees > 0 ? 1 : 0)
+  ) {
+    throw new Error(
+      `Invalid fixed sidebar: ${JSON.stringify({ timer, home, rail, dock, rows, nominees })}`,
+    );
+  }
+}
+
 export function assertCardSizes(cards) {
   const reference = cards[0];
   if (!reference) throw new Error("Expected table cards");

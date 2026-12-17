@@ -1,7 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LocalMusicPlayer } from "./LocalMusicPlayer.js";
+import { MusicDock, type MusicSize } from "./MusicDock.js";
 import {
   appendLocalTracks,
   readLocalPlaylist,
@@ -34,9 +36,34 @@ const deferred = <T,>() => {
   return { promise, resolve, reject };
 };
 
+const FileDock = ({
+  libraryKey,
+  source = "local",
+}: {
+  libraryKey: string;
+  source?: "local" | "ipad";
+}) => {
+  const [size, setSize] = useState<MusicSize>("player");
+  return (
+    <MusicDock
+      source={source}
+      size={size}
+      onSizeChange={setSize}
+      showYouTube={false}
+      isPlaying={false}
+      canFadeIn={false}
+      onFadeIn={vi.fn()}
+      onQuickFadeOut={vi.fn()}
+      onSlowFadeOut={vi.fn()}
+    >
+      <LocalMusicPlayer libraryKey={libraryKey} deck={source} expanded={size === "playlist"} />
+    </MusicDock>
+  );
+};
+
 const deck = () => screen.getByRole("region", { name: "Local music" });
 const slider = () => within(deck()).getByRole("slider", { name: "Local music position" });
-const button = (name: string) => within(deck()).getByRole("button", { name });
+const button = (name: string) => screen.getByRole("button", { name });
 const media = () => deck().querySelector("audio")!;
 const open = () => fireEvent.click(button("Local music playlist"));
 const picker = () => deck().querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -125,11 +152,43 @@ afterEach(() => {
 });
 
 describe("LocalMusicPlayer", () => {
+  it.each(["local", "ipad"] as const)(
+    "plays, pauses and navigates %s from the compact transport and keeps playing while hidden",
+    async (source) => {
+      vi.mocked(readLocalPlaylist).mockResolvedValue([first, second]);
+      const { container } = render(<FileDock source={source} libraryKey="host:club" />);
+      await screen.findByText(first.file.name);
+      const audio = container.querySelector("audio");
+      expect(button("Previous track")).toBeDisabled();
+      expect(screen.queryByRole("button", { name: "Add music" })).toBeNull();
+      await click("Play track");
+      elapsed = 11;
+      await click("Hide music");
+      expect(screen.queryByRole("slider")).toBeNull();
+      expect(paused).toBe(false);
+      await click("Show music player");
+      expect(container.querySelector("audio")).toBe(audio);
+      expect(pause).not.toHaveBeenCalled();
+      expect(play).toHaveBeenCalledOnce();
+      await click("Pause track");
+      expect(paused).toBe(true);
+      await click("Play track");
+      expect(elapsed).toBe(11);
+      await click("Next track");
+      expect(screen.getByText(second.file.name)).toBeVisible();
+      expect(button("Next track")).toBeDisabled();
+      expect(paused).toBe(false);
+      await click("Previous track");
+      expect(screen.getByText(first.file.name)).toBeVisible();
+      expect(paused).toBe(false);
+    },
+  );
+
   it("adds multiple files after the rows and recalls the committed order without playing", async () => {
     const user = userEvent.setup();
     const libraryKey = "host:club";
     vi.mocked(appendLocalTracks).mockResolvedValue([first, second]);
-    const view = render(<LocalMusicPlayer libraryKey={libraryKey} />);
+    const view = render(<FileDock libraryKey={libraryKey} />);
     expect(slider()).toBeDisabled();
     open();
     expect(await screen.findByText("No local tracks yet.")).toBeInTheDocument();
@@ -155,7 +214,7 @@ describe("LocalMusicPlayer", () => {
 
     view.unmount();
     vi.mocked(readLocalPlaylist).mockResolvedValue([cloneTrack(first), cloneTrack(second)]);
-    render(<LocalMusicPlayer libraryKey={libraryKey} />);
+    render(<FileDock libraryKey={libraryKey} />);
     open();
     expect(await screen.findAllByRole("listitem")).toHaveLength(2);
     expect(readLocalPlaylist).toHaveBeenLastCalledWith(libraryKey);
@@ -167,7 +226,7 @@ describe("LocalMusicPlayer", () => {
     vi.mocked(readLocalPlaylist).mockResolvedValue([first, second]);
     vi.mocked(appendLocalTracks).mockResolvedValue([first, second, third].map(cloneTrack));
     vi.mocked(removeLocalTrack).mockResolvedValueOnce([first, third].map(cloneTrack));
-    render(<LocalMusicPlayer libraryKey={libraryKey} />);
+    render(<FileDock libraryKey={libraryKey} />);
     open();
     await screen.findAllByText(first.file.name);
     await click("Play now: Opening.mp3");
@@ -243,7 +302,7 @@ describe("LocalMusicPlayer", () => {
     nativeVolume.mockImplementation(() => {
       throw new Error("Native volume is not writable");
     });
-    const view = render(<LocalMusicPlayer libraryKey="host:club" />);
+    const view = render(<FileDock libraryKey="host:club" />);
     await click("Local music playlist");
     expect(createMediaElementSource).not.toHaveBeenCalled();
     await click("Select Intermission.mp3");
@@ -298,7 +357,7 @@ describe("LocalMusicPlayer", () => {
   it("continues an in-progress fade out into the natural successor without restoring full volume", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
     vi.mocked(readLocalPlaylist).mockResolvedValue([first, second]);
-    render(<LocalMusicPlayer libraryKey="host:club" />);
+    render(<FileDock libraryKey="host:club" />);
     await click("Local music playlist");
     await click("Play now: Opening.mp3");
     metadata(5);
@@ -324,7 +383,7 @@ describe("LocalMusicPlayer", () => {
     vi.mocked(removeLocalTrack)
       .mockRejectedValueOnce(new Error("Transaction failed"))
       .mockResolvedValueOnce([cloneTrack(second)]);
-    render(<LocalMusicPlayer libraryKey="host:club" />);
+    render(<FileDock libraryKey="host:club" />);
     open();
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Could not read the local playlist.",
@@ -361,7 +420,7 @@ describe("LocalMusicPlayer", () => {
       paused = false;
       return oldPlay.promise;
     });
-    render(<LocalMusicPlayer libraryKey="host:club" />);
+    render(<FileDock libraryKey="host:club" />);
     open();
     await screen.findAllByText(first.file.name);
     await click("Play now: Opening.mp3");
@@ -386,8 +445,8 @@ describe("LocalMusicPlayer", () => {
     vi.mocked(readLocalPlaylist)
       .mockReturnValueOnce(oldPlaylist.promise)
       .mockResolvedValueOnce([third]);
-    const view = render(<LocalMusicPlayer key="old" libraryKey="old" />);
-    view.rerender(<LocalMusicPlayer key="new" libraryKey="new" />);
+    const view = render(<FileDock key="old" libraryKey="old" />);
+    view.rerender(<FileDock key="new" libraryKey="new" />);
     expect(await screen.findByText(third.file.name)).toBeInTheDocument();
     await act(async () => oldPlaylist.resolve([first, second]));
     expect(selectedTrack()).toHaveTextContent(third.file.name);

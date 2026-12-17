@@ -151,6 +151,10 @@ const FederationHarness = ({
   const [game, setGame] = useState(initial);
   const [rulesOpen, setRulesOpen] = useState(false);
   const { t } = useMessages(votingMessages);
+  const submit = (event: CanonicalGameEventDraft) => {
+    onAccepted(event);
+    setGame((current) => applyGameEvent(current, event));
+  };
   return (
     <>
       <output data-testid="federation-state">{JSON.stringify(game)}</output>
@@ -169,31 +173,20 @@ const FederationHarness = ({
         onComplete={() => setRulesOpen(false)}
         onGameChange={setGame}
         onEvent={() => undefined}
-        onAcceptedEvent={(event) => {
-          onAccepted(event);
-          setGame((current) => applyGameEvent(current, event));
-        }}
+        onAcceptedEvent={submit}
       />
       <VotingStage
         game={game}
         onGameChange={setGame}
         onResolved={() => undefined}
         onEvent={() => undefined}
-        onAcceptedEvent={(event) => {
-          onAccepted(event);
-          setGame((current) => applyGameEvent(current, event));
-        }}
+        onAcceptedEvent={submit}
         onFoul={() => undefined}
       />
       <GameUtilityPanels
         game={game}
         onSelectVotingCandidate={(seat) =>
-          setGame((current) =>
-            applyGameEvent(current, {
-              type: "voting.candidate-selected",
-              payload: { candidateSeat: seat },
-            }),
-          )
+          submit({ type: "voting.candidate-selected", payload: { candidateSeat: seat } })
         }
       />
     </>
@@ -202,6 +195,24 @@ const FederationHarness = ({
 
 const federationState = (): GameState =>
   JSON.parse(screen.getByTestId("federation-state").textContent!) as GameState;
+
+const readRuling = async (label: string, chapter: string, sentence: string) => {
+  const user = userEvent.setup();
+  const why = screen.getByRole("button", { name: label });
+  expect(why).toHaveAttribute("title", label);
+  expect(why).toHaveAttribute("aria-haspopup", "dialog");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  why.focus();
+  await user.keyboard("{Enter}");
+  const mark = await screen.findByText(sentence, { selector: "mark" });
+  expect(mark.closest(".rs-body")).toHaveAttribute("data-reading-key", chapter);
+  const dialog = screen.getByRole("dialog");
+  expect(dialog).toHaveAccessibleDescription(sentence);
+  expect(dialog.querySelectorAll("mark")).toHaveLength(1);
+  cancelDialog(dialog);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(why).toBeEnabled();
+};
 
 describe("Federation voting", () => {
   it("moves daytime-active voter emphasis with the selected candidate without changing votes", async () => {
@@ -303,7 +314,7 @@ describe("Federation voting", () => {
     });
   });
 
-  it("names a legal disciplinary cancellation rather than presenting a generic host skip", () => {
+  it("links disciplinary cancellation to the rule rather than presenting a generic host skip", async () => {
     const game = applyGameEvent(federationVotingGame(), {
       type: "discipline.removal-observed",
       payload: {
@@ -316,17 +327,22 @@ describe("Federation voting", () => {
     });
     render(<FederationHarness initial={game} />);
     expect(federationState().phase).toBe("voting-cancelled");
-    expect(
-      screen.getByText(
-        "A disciplinary removal cancels this day’s ballot under the rules. Proceed to night without a voted-out player or farewell speech.",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Voting cancelled")).toBeVisible();
+    expect(screen.queryByText(/A disciplinary removal cancels/)).toBeNull();
     expect(screen.queryByText("Voting was skipped by the host.")).toBeNull();
+    const before = federationState();
+    await readRuling(
+      "Why was voting cancelled?",
+      "discipline",
+      "Removal may cancel the current or next eligible ballot — not a series of future ballots.",
+    );
+    expect(federationState()).toEqual(before);
+    expect(screen.getByRole("button", { name: "Begin night" })).toBeEnabled();
   });
 
   it.each(["nine-three", "later-five"])(
     "permits a lift only at valid rule boundaries (%s)",
-    (kind) => {
+    async (kind) => {
       const nominees = kind === "nine-three" ? [4, 6, 8] : [4, 6, 7, 8, 9];
       const initial = federationVotingGame(nominees);
       const active = kind === "nine-three" ? 9 : 10;
@@ -353,7 +369,14 @@ describe("Federation voting", () => {
       render(<FederationHarness initial={decision} />);
       expect(federationState().phase).toBe("car-crash-decision");
       expect(screen.getByLabelText("Lift vote for #1 · Player 1")).toBeEnabled();
-      expect(screen.getByRole("button", { name: "Resolve car crash" })).toBeEnabled();
+      const before = federationState();
+      await readRuling(
+        "How many votes are needed?",
+        "ties",
+        "Eliminating all tied candidates requires more than half of eligible voters.",
+      );
+      expect(federationState()).toEqual(before);
+      expect(screen.getByRole("button", { name: "Finish voting" })).toBeEnabled();
       expect(screen.queryByRole("alert")).toBeNull();
     },
   );
@@ -373,19 +396,19 @@ describe("Federation voting", () => {
       const events = vi.fn();
       render(<FederationHarness initial={decision} onAccepted={events} />);
       expect(screen.queryByRole("button", { name: "Skip voting" })).toBeNull();
-      expect(screen.getByRole("button", { name: "Resolve car crash" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Finish voting" })).toBeEnabled();
       for (let seat = 1; seat <= count; seat += 1) {
         await user.selectOptions(
           screen.getByLabelText(`Lift vote for #${seat} · Player ${seat}`),
           "yes",
         );
-        expect(screen.getByRole("button", { name: "Resolve car crash" })).toBeEnabled();
+        expect(screen.getByRole("button", { name: "Finish voting" })).toBeEnabled();
       }
       const recorded = Object.fromEntries(
         Array.from({ length: count }, (_, index) => [index + 1, true]),
       );
       expect(federationState().carCrashVotes).toEqual(recorded);
-      await user.click(screen.getByRole("button", { name: "Resolve car crash" }));
+      await user.click(screen.getByRole("button", { name: "Finish voting" }));
       expect(federationState().phase).toBe("car-crash-result");
       expect(federationState().carCrashVotes).toEqual(recorded);
       expect(federationState().carCrashResult?.eliminate).toBe(count > 5);
@@ -416,21 +439,15 @@ describe("Federation voting", () => {
     await user.click(screen.getByRole("button", { name: "Finish voting" }));
     expect(federationState().phase).toBe("car-crash-skipped");
     expect(federationState().ballotSkipReason).toBe("zero-round-five");
-    expect(
-      screen.getByText(
-        "Five players tied again on the zero round. No collective-lift ballot is held; proceed to night without elimination or farewell speeches.",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText(
-        "All active players are tied. Eliminating everyone would leave no way to determine a winner.",
-      ),
-    ).toBeNull();
-    expect(screen.queryByRole("button", { name: "Resolve car crash" })).toBeNull();
+    expect(screen.getByText("Eliminate-all vote skipped")).toBeVisible();
+    expect(screen.queryByText(/Five players tied again|All active players are tied/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Finish voting" })).toBeNull();
+    await readRuling(
+      "Why was this vote skipped?",
+      "ties",
+      "A repeated five-way tie on round zero proceeds to night.",
+    );
     expect(screen.getByRole("button", { name: "Begin night" })).toBeEnabled();
-    expect(
-      screen.getByRole("region", { name: "Rule-specific skip explanation" }),
-    ).not.toHaveAttribute("tabindex");
   });
 
   it.each([
@@ -439,7 +456,7 @@ describe("Federation voting", () => {
     [1, 0],
   ])(
     "explains the nine/three AND gate without exposing private counters (%i nights, %i checks)",
-    (nights, checks) => {
+    async (nights, checks) => {
       const initial = federationVotingGame([4, 6, 8]);
       const game: GameState = {
         ...initial,
@@ -457,11 +474,12 @@ describe("Federation voting", () => {
         payload: { voteAssignments: votes, result: resolveVote(repeated) },
       });
       render(<FederationHarness initial={skipped} />);
-      expect(
-        screen.getByText(
-          "Three tied players with nine active: collective lift is unavailable until the third official night is completed AND at least two actual Sheriff checks have been performed. Proceed to night without elimination or farewell speeches.",
-        ),
-      ).toBeInTheDocument();
+      expect(screen.queryByText(/Three tied players with nine active/)).toBeNull();
+      await readRuling(
+        "Why was this vote skipped?",
+        "ties",
+        "With nine active and three repeatedly tied, a lift needs completed game night three AND two actual Sheriff checks.",
+      );
       expect(screen.queryByText(/Checks performed:|Sheriff result|Sheriff target/)).toBeNull();
     },
   );
@@ -487,9 +505,9 @@ describe("Federation voting", () => {
         screen.getByLabelText(`Lift vote for #${seat} · Player ${seat}`),
         "yes",
       );
-    expect(screen.getByRole("button", { name: "Resolve car crash" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Finish voting" })).toBeEnabled();
     await user.selectOptions(screen.getByLabelText("Lift vote for #5 · Player 5"), "yes");
-    await user.click(screen.getByRole("button", { name: "Resolve car crash" }));
+    await user.click(screen.getByRole("button", { name: "Finish voting" }));
     expect(federationState().carCrashResult).toEqual({
       eliminate: true,
       seats: [4, 6, 8],
@@ -509,7 +527,7 @@ describe("Federation voting", () => {
     render(<FederationHarness initial={repeatedFederationBallot(initial, votes)} />);
     await user.click(screen.getByRole("button", { name: "Finish voting" }));
     expect(federationState().phase).toBe("car-crash-decision");
-    expect(screen.getByRole("button", { name: "Resolve car crash" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Finish voting" })).toBeEnabled();
     expect(screen.queryByText(/Five players tied again on the zero round/)).toBeNull();
   });
 
@@ -530,7 +548,7 @@ describe("Federation voting", () => {
     await user.click(screen.getByRole("button", { name: "Finish voting" }));
     expect(federationState().phase).toBe("car-crash");
     expect(federationState().turnOrder).toEqual([4, 6, 7]);
-    expect(screen.queryByRole("button", { name: "Resolve car crash" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Finish voting" })).toBeNull();
   });
 
   it("offers an explicit determined early close without STOP or fabricated uncast remainder", async () => {
@@ -550,15 +568,15 @@ describe("Federation voting", () => {
       });
     const events = vi.fn();
     render(<FederationHarness initial={game} onAccepted={events} />);
-    expect(screen.getByRole("button", { name: "Finish voting" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Finish voting" })).toBeNull();
+    const advance = screen.getByRole("button", { name: "Next candidate" });
     await user.click(screen.getByRole("button", { name: "Player 1 voted for seat 4" }));
+    expect(advance).toHaveTextContent("Next candidate");
     await user.click(screen.getByRole("button", { name: "Vote as Player 1 for Player 4" }));
-    expect(
-      within(screen.getByRole("region", { name: "Mafia table" })).getByRole("button", {
-        name: "Finish voting",
-      }),
-    ).toBeEnabled();
-    await user.click(screen.getByRole("button", { name: "Finish voting" }));
+    expect(screen.queryByRole("button", { name: "Next candidate" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Finish voting" })).toBe(advance);
+    expect(advance).toBeEnabled();
+    await user.click(advance);
     expect(federationState().phase).toBe("goodbye-speech");
     expect(federationState().voteAssignments).toEqual({ 1: 4, 2: 4, 3: 4, 4: 4, 5: 4, 6: 4 });
     expect(events).toHaveBeenLastCalledWith({
@@ -590,7 +608,8 @@ describe("Federation voting", () => {
     });
     render(<FederationHarness initial={game} />);
     expect(screen.queryByRole("button", { name: "Close determined result" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Finish voting" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Finish voting" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Next candidate" })).toBeEnabled();
   });
 
   it("freezes a disputed count through restoration until an acknowledged external-review final ruling", async () => {
@@ -620,7 +639,8 @@ describe("Federation voting", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Voting paused — technical dispute");
 
     expect(screen.getByRole("button", { name: "Next candidate" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Finish voting" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Finish voting" })).toBeNull();
+    expect(screen.getByRole("button", { name: "#6 Player 6" })).toBeDisabled();
     const pausedCard = screen.getByRole("button", { name: "Vote as Player 2 for Player 4" });
     expect(pausedCard).toHaveAttribute("aria-disabled", "true");
     expect(pausedCard).not.toHaveAttribute("aria-keyshortcuts");
@@ -693,6 +713,37 @@ describe("Federation voting", () => {
     expect(federationState().voteAssignments).toEqual({});
   });
 
+  it("keeps a cleared last vote unresolved across restore until explicit row reselection", async () => {
+    const user = userEvent.setup();
+    const events = vi.fn();
+    const { rerender } = render(<FederationHarness onAccepted={events} />);
+    for (let seat = 1; seat <= 5; seat++) {
+      await user.click(screen.getByRole("button", { name: `Vote as Player ${seat} for Player 4` }));
+    }
+    const advance = screen.getByRole("button", { name: "Next candidate" });
+    await user.click(advance);
+    expect(screen.getByRole("button", { name: "Finish voting" })).toBe(advance);
+    await user.click(screen.getByRole("button", { name: "Player 10 voted for seat 6" }));
+    const corrected = federationState();
+    expect(corrected.voteAssignments[10]).toBeUndefined();
+    events.mockClear();
+    rerender(<FederationHarness key="restored" initial={corrected} onAccepted={events} />);
+    expect(federationState()).toEqual(corrected);
+    expect(events).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: /Next candidate|Finish voting|Continue/ }),
+    ).toBeNull();
+    const last = screen.getByRole("button", { name: "#6 Player 6" });
+    expect(last).toHaveAttribute("aria-pressed", "true");
+    await user.click(last);
+    expect(events).toHaveBeenCalledExactlyOnceWith({
+      type: "voting.candidate-selected",
+      payload: { candidateSeat: 6 },
+    });
+    expect(federationState().voteAssignments[10]).toBe(6);
+    expect(screen.getByRole("button", { name: "Finish voting" })).toBeEnabled();
+  });
+
   it("records and corrects votes with direct taps and deliberate final-candidate selection", async () => {
     const user = userEvent.setup();
     const events = vi.fn();
@@ -744,7 +795,7 @@ describe("VotingStage", () => {
         onEvent={() => undefined}
       />,
     );
-    expect(screen.getByRole("button", { name: "Finish voting" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Finish voting" })).toBeNull();
   });
 
   it("presents the same simple-majority ballot after a two-player repeated tie", () => {
@@ -764,7 +815,7 @@ describe("VotingStage", () => {
       />,
     );
 
-    expect(screen.getByText("Eliminate all players voting")).toBeInTheDocument();
+    expect(screen.getByText("Eliminate-all vote")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Eliminate both nominees" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Keep both nominees" })).toBeNull();
   });
@@ -835,10 +886,10 @@ describe("VotingStage", () => {
     };
     render(<DecisionHarness />);
 
-    expect(screen.getByText("Eliminate all players voting")).toBeInTheDocument();
+    expect(screen.getByText("Eliminate-all vote")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Eliminate all nominees" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Keep all nominees" })).toBeNull();
-    const resolve = screen.getByRole("button", { name: "Resolve car crash" });
+    const resolve = screen.getByRole("button", { name: "Finish voting" });
     expect(resolve).toBeEnabled();
     await user.click(resolve);
     expect(screen.getByRole("status", { name: "Car-crash result" })).toHaveTextContent(
@@ -846,6 +897,26 @@ describe("VotingStage", () => {
     );
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(screen.getByTestId("decision-phase")).toHaveTextContent("night-mafia");
+  });
+
+  it("restores the compact Russian collective count without filling untouched votes", () => {
+    const game: GameState = {
+      ...votingGame(),
+      phase: "car-crash-decision",
+      carCrashSeats: [4, 6],
+      carCrashVotes: { 1: true, 2: false },
+    };
+    render(
+      <I18nProvider locale="ru">
+        <FederationHarness initial={game} />
+      </I18nProvider>,
+    );
+    const status = screen.getByRole("status", { name: "Решение по автокатастрофе" });
+    expect(status).toHaveTextContent("Голосование за подъём всех");
+    expect(status).toHaveTextContent("За удаление: 1 из 10");
+    expect(status).toHaveTextContent("Нераспределённые голоса: 8");
+    expect(screen.getByRole("button", { name: "Завершить голосование" })).toBeEnabled();
+    expect(federationState().carCrashVotes).toEqual(game.carCrashVotes);
   });
 
   it("keeps every active player available for the eliminate-all ballot", () => {
@@ -898,11 +969,13 @@ describe("VotingStage", () => {
     );
 
     expect(screen.getByText("Eliminate-all vote skipped")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "All active players are tied. Eliminating everyone would leave no way to determine a winner.",
-      ),
-    ).toBeInTheDocument();
+    expect(screen.queryByText(/All active players are tied/)).toBeNull();
+    await readRuling(
+      "Why was this vote skipped?",
+      "ties",
+      "Skip that ballot if every active player is tied.",
+    );
+    expect(onAcceptedEvent).not.toHaveBeenCalled();
     expect(
       screen.queryByRole("button", { name: "Eliminate all nominees" }),
     ).not.toBeInTheDocument();
@@ -920,6 +993,94 @@ describe("VotingStage", () => {
       carCrashSeats: undefined,
       carCrashVotes: undefined,
     });
+  });
+
+  it.each([
+    [
+      "voting-cancelled",
+      [],
+      "Удаление может отменить текущее или ближайшее допустимое голосование, но не цепочку будущих.",
+    ],
+    [
+      "car-crash-skipped",
+      [4, 6, 8],
+      "При девяти активных и трёх связанных нужны и завершённая третья ночь, и две проверки Шерифа.",
+    ],
+    [
+      "car-crash-skipped",
+      [2, 4, 5, 6, 8],
+      "Повторное равенство пяти на нулевом круге ведёт в ночь.",
+    ],
+    [
+      "car-crash-skipped",
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      "Если связаны равенством все активные игроки, подъём не проводят.",
+    ],
+  ] as const)(
+    "opens the Russian rule for a restored %s with seats %j",
+    async (phase, seats, text) => {
+      const initial = votingGame();
+      const cancelled = phase === "voting-cancelled";
+      const game: GameState = {
+        ...initial,
+        phase,
+        votingCancellation: cancelled ? { reason: "red-card" } : undefined,
+        carCrashSeats: cancelled ? undefined : seats,
+        players: initial.players.map((p) =>
+          seats.length === 3 && p.seat === 10 ? { ...p, status: "eliminated" } : p,
+        ),
+      };
+      const events = vi.fn();
+      render(
+        <I18nProvider locale="ru">
+          <FederationHarness initial={game} onAccepted={events} />
+        </I18nProvider>,
+      );
+      expect(
+        screen.getByText(
+          cancelled ? "Голосование отменено" : "Голосование за удаление всех пропущено",
+        ),
+      ).toBeVisible();
+      await readRuling(
+        cancelled ? "Почему отменено голосование?" : "Почему пропущено голосование?",
+        cancelled ? "discipline" : "ties",
+        text,
+      );
+      expect(events).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Начать ночь" })).toBeEnabled();
+    },
+  );
+
+  it.each([
+    ["no-nominees", "No nominees means no vote."],
+    [
+      "zero-round-sole-nominee",
+      "A lone nominee survives round zero; on a later day the lone nominee leaves as discussion ends.",
+    ],
+  ] as const)("keeps the recorded %s reason distinct from discipline", async (reason, sentence) => {
+    const game: GameState = {
+      ...votingGame(),
+      phase: "voting-cancelled",
+      ballotSkipReason: reason,
+    };
+    render(<FederationHarness initial={game} />);
+    expect(screen.getByText("Voting skipped")).toBeVisible();
+    await readRuling("Why was this vote skipped?", "voting", sentence);
+  });
+
+  it("does not imply a disciplinary ruling for a restored host skip", async () => {
+    const game: GameState = {
+      ...votingGame(),
+      phase: "voting-cancelled",
+      votingCancellation: { reason: "host-skipped" },
+    };
+    render(<FederationHarness initial={game} />);
+    expect(screen.getByText("Voting was skipped by the host.")).toBeVisible();
+    await readRuling(
+      "How does voting normally finish?",
+      "voting",
+      "The host explicitly finishes a complete or mathematically decided ballot.",
+    );
   });
 
   it("toggles a player's vote by tapping the same card again", async () => {
@@ -980,10 +1141,10 @@ describe("VotingStage", () => {
         </I18nProvider>,
       );
       expect(
-        screen.getByRole("button", {
+        screen.queryByRole("button", {
           name: locale === "en" ? "Finish voting" : "Завершить голосование",
         }),
-      ).toBeDisabled();
+      ).toBeNull();
       expect(
         screen.queryByRole("button", { name: /Skip voting|Пропустить голосование/ }),
       ).toBeNull();

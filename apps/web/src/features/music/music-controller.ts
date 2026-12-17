@@ -11,6 +11,7 @@ export type FadeResult = "completed" | "cancelled";
 
 interface ActiveFade {
   readonly generation: number;
+  readonly initialVolume: number;
   readonly resolve: (result: FadeResult) => void;
   readonly reject: (error: unknown) => void;
   timer: ReturnType<typeof setInterval> | null;
@@ -71,8 +72,16 @@ export class MusicController {
 
   public fadeOut({ durationMs }: { readonly durationMs: number }): Promise<FadeResult> {
     const operation = this.beginOperation();
-    this.startFade(operation.active, this.player.getVolume(), 0, durationMs, true);
+    this.startFade(operation.active, operation.active.initialVolume, 0, durationMs, true);
     return operation.promise;
+  }
+
+  public pause(): void {
+    const volume = this.activeFade?.initialVolume;
+    this.cancelActiveFade({ pausePendingPlayback: false });
+    this.player.pause();
+    // An interrupted fade-in must not leave the native Play button silent.
+    if (volume !== undefined) this.player.setVolume(volume);
   }
 
   public cancelActiveFade({
@@ -102,6 +111,7 @@ export class MusicController {
     });
     const active: ActiveFade = {
       generation,
+      initialVolume: this.player.getVolume(),
       resolve,
       reject,
       timer: null,

@@ -37,9 +37,9 @@ The SPA has four persistent regions:
 1. **Game header** — game name/status, current phase, day/night number, privacy shield, connection/save state.
 2. **Workspace** — setup wizard before the game; round table and phase controls during play.
 3. **Players & Statistics** — a separate profile-management and historical-statistics workspace outside the live game.
-4. **Utility rail** — music, timer, nomination queue, and collapsible game log. On smaller tablets this becomes a bottom sheet so the table retains usable size.
+4. **Utility rail** — always-visible timer, live phase actions, Voting order and music. Music minimizes to a single restore control, opens by default with transport, seek, fades and the selected player, and expands to include its playlist. Local audio continues when minimized; a hidden YouTube widget pauses and does not auto-resume.
 
-The host can reach music, timers, and the log from every live phase. Phase-specific actions remain near the affected player or in the center of the table.
+The right sidebar keeps game controls within reach while the host selects individual players on the board. Paired actions put the less common action on the left and the usual action on the right.
 
 ## 5. Main table screen
 
@@ -48,7 +48,7 @@ The host can reach music, timers, and the log from every live phase. Phase-speci
 - A round green-felt table is centered in the workspace.
 - Ten player seats are placed clockwise around the perimeter and numbered 1–10.
 - A visually distinct host seat/control position sits below the table and is not part of turn order.
-- The center contains the primary phase action: continue setup, start current turn, finish voting, resolve night, or begin next day.
+- During play the center shows concise state, identities, vote counts and unframed night results. Where a ballot needs an explanation, **?** opens its rulebook passage instead of displaying long procedural text.
 - The layout is optimized for landscape view. Below the supported width, the app shows a compact ordered-seat fallback rather than overlapping controls.
 
 ### 5.2 Player seat content
@@ -191,7 +191,7 @@ The queue changes only IFrame playback order. Account authorization remains read
 ### 9.2 Turn control
 
 - The current seat is highlighted with text/icon and a visible next-seat preview.
-- The center button starts that player’s timer.
+- The host starts the timer in the sidebar. The current speaker and allowance appear on the table; Next player is below the clock.
 - A normal active turn defaults to 60 seconds.
 - A player with a pending third-foul restriction may nominate but has no ordinary speech; with three or four remaining players, that turn receives 30 seconds. A tie speech remains available and does not consume this restriction.
 - The host can end a turn early; the next eligible seat becomes current.
@@ -206,14 +206,14 @@ The queue changes only IFrame playback order. Account authorization remains read
 
 ## 10. Voting
 
-- The candidate queue remains visible in nomination order.
-- Announce the full order twice. Live candidate calls follow that order and accept votes on the second mention until judge STOP; inspection of another candidate does not change the live cursor.
+- Voting order stays in the sidebar between the clock/actions and music. Lines flank its heading. Show nominees in order with their nominators, additional support and vote totals. Use two columns starting at five nominees.
+- Selecting a nominee sets the recipient of voter taps. Next candidate follows nomination order. Deliberately selecting the last candidate assigns remaining votes; rendering or reloading never refills a corrected ballot.
 - Tap eligible player icons to assign their votes to that candidate.
 - A voter can be assigned to at most one candidate per voting round.
 - Tapping an assigned voter again removes/reassigns the vote only through an explicit action.
 - Eliminated/red-carded players cannot vote.
 - Candidate totals and unassigned eligible voters remain visible.
-- Finish voting requires a complete or mathematically conclusive ballot; no invented uncast votes. Last-candidate remainder applies when that candidate is actually called, not when inspected. A merely leading candidate cannot finish early.
+- One full-width button shows Next candidate until a complete or mathematically conclusive ballot permits Finish voting instead. Finishing is explicit. Never show a separate finish flag or infer votes from an early finish. A mere lead is insufficient. A cleared final vote can be corrected without automatic refill.
 - A count dispute immediately pauses further voting until the judge acknowledges external video review and records the final ruling. Physical vote acceptance remains a judge decision, not an app-timer measurement.
 - A lone zero-round nominee is not voted out; a lone later nominee leaves with all votes when discussion ends. Generic convenience skip is not a federation rule exception.
 - Thirty-second tie speeches precede revoting; shrinking ties repeat. Collective lift requires a strict majority and is not held for all remaining players. It is also prohibited for a zero-round five-way tie, and for three tied at nine unless official game night three has completed and Sheriff actually checked at least twice.
@@ -224,14 +224,14 @@ The queue changes only IFrame playback order. Account authorization remains read
 
 Night is a host-private guided sequence.
 
-Don/Sheriff check eligibility is captured for the night. A previously departed owner cannot continue checking. A non-decisively shot same-night owner may finish that night's check before leaving unless an applicable disqualification prevents it. Inactive target seats remain checkable. Checks never restore shooting, voting or speech rights.
+A seated Don or Sheriff retains the check window after elimination, including a same-night shot, unless the game has ended. Disqualified owners cannot start a check; a check already underway follows its completion rule. Inactive target seats remain checkable. Checks never restore shooting, voting or speech rights.
 
 There is no alternative post-departure check engine. Accepted historical checks/results remain facts, not a reason to re-adjudicate outcomes or dispatch older rules. Explicit one-time conversion is governed by [IDD-0005](../.idd/intent/IDD-0005.spec-data-compatibility-and-preservation.md); normal reads and saves never perform it.
 
 ### 11.1 Mafia shots
 
 - The app lists each active Mafia-aligned shooter: both Mafia roles and Don while active.
-- Select a shooter, then tap that shooter’s intended seated target.
+- Use seat controls, the sidebar shooter strip or card focus according to the host’s layout preference. Observation and evaluation share a sidebar icon row, with evaluation on the right. Only the strip adds a reset for provisional assignments.
 - Each active shooter may have at most one recorded target when the host resolves the shots.
 - If all active shooters selected the same active target, the target is eliminated; the same
   selection against an inactive seated player has no effect.
@@ -242,7 +242,7 @@ There is no alternative post-departure check engine. Accepted historical checks/
 ### 11.2 Don check
 
 - If the Don is eligible for this night, show `DON CHECK`.
-- Tap one seated target, including deceased players, or skip the check.
+- Select a seated target (including a deceased player) and confirm on the right, or skip on the left when permitted.
 - Host-private result is Sheriff / not Sheriff.
 - The judge has a ten-second check window and reads back the numbered target; the UI includes seat number, not only player name.
 - The result is stored as a secret event.
@@ -250,7 +250,7 @@ There is no alternative post-departure check engine. Accepted historical checks/
 ### 11.3 Sheriff check
 
 - If the Sheriff is eligible for this night, show `SHERIFF CHECK`.
-- Tap one seated target, including deceased players, or skip the check.
+- Select a seated target (including a deceased player) and confirm on the right, or skip on the left when permitted.
 - Host-private result is Mafia-aligned / not Mafia-aligned.
 - Read back the target number and signal **red = thumb up**, **black = thumb down** during the ten-second check window. Skipping does not increment the actual-check counter.
 - The result is stored as a secret event.
@@ -258,7 +258,7 @@ There is no alternative post-departure check engine. Accepted historical checks/
 ### 11.4 Night completion
 
 - Apply the Mafia result and evaluate victory.
-- If eligible, complete Best Move before announcing morning, then provide the victim's farewell and the rotated discussion order. Do not increment the night/day boundary twice through these steps.
+- Once outstanding checks and readbacks are complete, eligible Best Move opens directly. Skip and Record share one sidebar row. Finish this choice before announcing morning, then provide the victim’s farewell and the rotated discussion order. Count the day boundary only once.
 - After three completed game nights with no participant-count change during that period, award a rules draw. Initial planning counts as game night one under the adopted literal reading; any intervening day/night departure resets the streak.
 
 ### 11.5 Best Move

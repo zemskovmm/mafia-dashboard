@@ -81,38 +81,37 @@ describe("NightStage", () => {
   });
 
   it.each(["night-mafia-result", "night-resolution"] as const)(
-    "uses the shared decorative material only on the deceased identity surface in %s",
+    "shows the victim as one unframed status with seat and name in %s",
     (phase) => {
       const base = createNightGame();
       const target = base.players.find(({ role }) => role === "citizen")!;
       const resolved = resolveMafiaShots(toggleAllMafiaShotsForTarget(base, target.seat));
       const { container } = render(
         <NightStage
-          game={{ ...resolved.game, phase, nightResult: resolved.result }}
+          game={{ ...resolved.game, phase, bestMoveEnabled: false, nightResult: resolved.result }}
           onGameChange={vi.fn()}
           onEvent={vi.fn()}
         />,
       );
-      const card = screen.getByRole("group", { name: "Deceased player" });
-      expect(card).toHaveAttribute("data-player-glass", "deceased");
-      expect(card.firstElementChild).toHaveClass("liquid-card-glass");
-      expect(card.firstElementChild).toHaveAttribute("aria-hidden", "true");
-      expect(card.querySelectorAll(".liquid-card-glass")).toHaveLength(1);
-      expect(card).toHaveTextContent(`#${target.seat}`);
-      expect(card).toHaveTextContent(playerLabel(target));
-      expect(container.querySelectorAll('[data-player-glass="deceased"]')).toHaveLength(1);
-      expect(container.querySelector("[data-player-glass] [data-player-glass]")).toBeNull();
+      expect(container.querySelector('[data-player-glass="deceased"]')).toBeNull();
+      const status = screen.getByRole("status", { name: "Deceased player" });
+      expect(status.querySelector("strong")).toHaveTextContent(
+        `#${target.seat} ${playerLabel(target)}`,
+      );
+      expect(status.querySelector(".liquid-card-glass")).toBeNull();
+      if (phase === "night-resolution") expect(status).toHaveTextContent("Night complete");
+      else expect(status).not.toHaveTextContent("Night complete");
     },
   );
 
   it.each([
-    ["en", "night-don", "10s: select a player to check for Sheriff"],
-    ["en", "night-sheriff", "10s: select a player to check for Mafia"],
-    ["ru", "night-don", "10 с: выберите игрока для проверки на Шерифа"],
-    ["ru", "night-sheriff", "10 с: выберите игрока для проверки на мафию"],
+    ["en", "night-don", "Skip Don check", "Don check"],
+    ["en", "night-sheriff", "Skip Sheriff check", "Sheriff check"],
+    ["ru", "night-don", "Пропустить проверку Дона", "Проверка Дона"],
+    ["ru", "night-sheriff", "Пропустить проверку Шерифа", "Проверка Шерифа"],
   ] as const)(
     "prompts the %s/%s ten-second window without advancing or recording timer expiry",
-    (locale, phase, prompt) => {
+    (locale, phase, skip, check) => {
       vi.useFakeTimers();
       const game: GameState = { ...createNightGame(), phase };
       const onGameChange = vi.fn();
@@ -129,7 +128,21 @@ describe("NightStage", () => {
           <TimerControls />
         </I18nProvider>,
       );
-      expect(screen.getByText(prompt)).toBeInTheDocument();
+      const actions = document.querySelectorAll(".phase-action-row > button");
+      expect(actions).toHaveLength(2);
+      for (const [index, label] of [skip, check].entries()) {
+        const action = screen.getByRole("button", { name: label });
+        expect(actions[index]).toBe(action);
+        expect(action).toHaveAttribute("title", label);
+        expect(action.textContent).toBe("");
+        expect(action.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+      }
+      expect(actions[0]).toBeEnabled();
+      expect(actions[1]).toBeDisabled();
+      const prompt = locale === "en" ? "Select a player" : "Выберите игрока";
+      const status = screen.getByText(prompt).closest('[role="status"]');
+      expect(status).toHaveTextContent(check);
+      expect(status).toHaveTextContent(locale === "en" ? "10 seconds" : "10 секунд");
       fireEvent.click(
         screen.getByRole("button", {
           name: locale === "en" ? "Start 10 second timer" : "Запустить таймер на 10 секунд",
@@ -187,7 +200,10 @@ describe("NightStage", () => {
           ? `Don checked #${target.seat} · ${playerLabel(target)}`
           : `Дон проверил №${target.seat} · ${playerLabel(target)}`;
       expect(result).toHaveTextContent(checked);
-      expect(result.querySelector("strong")).toHaveTextContent(checked);
+      expect(result.querySelector("strong")).toHaveTextContent(
+        locale === "en" ? "Not the Sheriff" : "Не является Шерифом",
+      );
+      expect(result.querySelector(".secret-result")).toBeNull();
       expect(result).toHaveTextContent(
         locale === "en"
           ? `Read back #${target.seat}, then show the result.`
@@ -231,6 +247,13 @@ describe("NightStage", () => {
               : `Проверка Шерифа: ${playerLabel(target)}`,
         }),
       );
+      expect(onEvent).not.toHaveBeenCalled();
+      expect(onGameChange).not.toHaveBeenCalled();
+      await user.click(
+        screen.getByRole("button", {
+          name: locale === "en" ? "Sheriff check" : "Проверка Шерифа",
+        }),
+      );
       const result = screen.getByRole("status", {
         name: locale === "en" ? "Sheriff check result" : "Результат проверки Шерифа",
       });
@@ -239,8 +262,11 @@ describe("NightStage", () => {
           ? `Sheriff checked #${target.seat} · ${playerLabel(target)}`
           : `Шериф проверил №${target.seat} · ${playerLabel(target)}`;
       expect(result).toHaveTextContent(checked);
-      expect(result.querySelector("strong")).toHaveTextContent(checked);
-      expect(result).toHaveTextContent(meaning);
+      expect(result.querySelector("strong")).toHaveTextContent(meaning);
+      expect(result.querySelector(".secret-result")).toBeNull();
+      expect(result.querySelector('small svg[aria-hidden="true"]')).toHaveClass(
+        team === "black" ? "lucide-thumbs-down" : "lucide-thumbs-up",
+      );
       expect(result).toHaveTextContent(
         locale === "en"
           ? `Read back #${target.seat}. ${gesture}`
@@ -413,11 +439,10 @@ describe("NightStage", () => {
     expect(evaluate).toBeEnabled();
     await user.click(evaluate);
 
-    expect(screen.getByRole("group", { name: "Mafia missed" })).toHaveTextContent("No player died");
-    expect(screen.getByRole("group", { name: "Mafia missed" })).not.toHaveAttribute(
-      "data-player-glass",
-    );
-    expect(document.querySelector(".night-miss-card .liquid-card-glass")).toBeNull();
+    expect(document.querySelector(".night-miss-card")).toBeNull();
+    const status = screen.getByRole("status", { name: "Mafia missed" });
+    expect(status).toHaveTextContent("No player died");
+    expect(status).not.toHaveAttribute("data-player-glass");
   });
 
   it("keeps a deciding victim alive during shot review and skips checks on host continuation", async () => {
@@ -487,7 +512,7 @@ describe("NightStage", () => {
     expect(screen.getByRole("status", { name: "Mafia shots had no effect" })).not.toHaveAttribute(
       "data-player-glass",
     );
-    expect(document.querySelector(".night-miss-card .liquid-card-glass")).toBeNull();
+    expect(document.querySelector(".night-miss-card")).toBeNull();
     expect(
       screen.getByRole("button", { name: `Seat ${deceased.seat}: ${playerLabel(deceased)}` }),
     ).toHaveClass("status-eliminated");
@@ -500,7 +525,9 @@ describe("NightStage", () => {
       <Harness initial={{ ...base, phase: "night-resolution", nightResult: { kind: "miss" } }} />,
     );
 
-    expect(screen.getByRole("group", { name: "Mafia missed" })).toHaveTextContent("No player died");
+    expect(screen.getByRole("status", { name: "Mafia missed" })).toHaveTextContent(
+      "No player died",
+    );
     expect(screen.getByRole("button", { name: /announce morning/i })).toBeInTheDocument();
 
     rerender(
@@ -509,6 +536,7 @@ describe("NightStage", () => {
         initial={{
           ...base,
           phase: "night-resolution",
+          bestMoveEnabled: false,
           players: base.players.map((player) =>
             player.seat === target.seat ? { ...player, status: "eliminated" } : player,
           ),
@@ -516,7 +544,7 @@ describe("NightStage", () => {
         }}
       />,
     );
-    expect(screen.getByRole("group", { name: "Deceased player" })).toHaveTextContent(
+    expect(screen.getByRole("status", { name: "Deceased player" })).toHaveTextContent(
       playerLabel(target),
     );
   });
@@ -536,6 +564,7 @@ describe("NightStage", () => {
 
     expect(container.querySelectorAll(".player-seat.is-dimmed")).toHaveLength(0);
     await user.click(screen.getByRole("button", { name: `Don check ${playerLabel(deceased)}` }));
+    await user.click(screen.getByRole("button", { name: "Don check" }));
     expect(screen.getByText("Not the Sheriff")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: `Sheriff check ${playerLabel(deceased)}` }),
@@ -545,6 +574,7 @@ describe("NightStage", () => {
     await user.click(
       screen.getByRole("button", { name: `Sheriff check ${playerLabel(deceased)}` }),
     );
+    await user.click(screen.getByRole("button", { name: "Sheriff check" }));
     expect(screen.getByText("Not Mafia")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Continue night" }));
     expect(screen.getByRole("region", { name: "Mafia table" })).toBeInTheDocument();
@@ -589,10 +619,12 @@ describe("NightStage", () => {
     await user.click(screen.getByRole("button", { name: /Continue night/i }));
     expect(screen.getByText("Don check")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: `Don check ${playerLabel(sheriff)}` }));
+    await user.click(screen.getByRole("button", { name: "Don check" }));
     expect(screen.getByText("Sheriff found")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /proceed to sheriff check/i }));
     expect(screen.getByText("Sheriff check")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: `Sheriff check ${playerLabel(mafia)}` }));
+    await user.click(screen.getByRole("button", { name: "Sheriff check" }));
     expect(screen.getByText("Mafia found")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Continue night" }));
     expect(screen.getByText("Night complete")).toBeInTheDocument();
@@ -624,6 +656,7 @@ describe("NightStage", () => {
       "is-night-check-highlight",
     );
     await user.click(screen.getByRole("button", { name: `Don check ${playerLabel(target)}` }));
+    await user.click(screen.getByRole("button", { name: "Don check" }));
     expect(screen.getByText("Not the Sheriff")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: `Seat ${don.seat}: ${playerLabel(don)}` }),
@@ -638,6 +671,7 @@ describe("NightStage", () => {
       screen.getByRole("button", { name: `Sheriff check ${playerLabel(sheriff)}` }),
     ).toHaveClass("status-eliminated", "is-night-check-highlight");
     await user.click(screen.getByRole("button", { name: `Sheriff check ${playerLabel(target)}` }));
+    await user.click(screen.getByRole("button", { name: "Sheriff check" }));
     expect(screen.getByText("Not Mafia")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: `Seat ${sheriff.seat}: ${playerLabel(sheriff)}` }),
@@ -667,7 +701,7 @@ describe("NightStage", () => {
     await assignAll();
     expect(onEvent).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: /evaluate mafia shots/i }));
-    expect(screen.getByRole("group", { name: "Deceased player" })).toHaveTextContent(
+    expect(screen.getByRole("status", { name: "Deceased player" })).toHaveTextContent(
       playerLabel(target),
     );
     expect(
@@ -716,6 +750,7 @@ describe("NightStage", () => {
     await user.click(
       screen.getByRole("button", { name: new RegExp(`don check ${playerLabel(sheriff)}`, "i") }),
     );
+    await user.click(screen.getByRole("button", { name: "Don check" }));
     expect(screen.getByText(/sheriff found/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /proceed to sheriff check/i }));
 
@@ -723,6 +758,7 @@ describe("NightStage", () => {
     await user.click(
       screen.getByRole("button", { name: new RegExp(`sheriff check ${playerLabel(mafia)}`, "i") }),
     );
+    await user.click(screen.getByRole("button", { name: "Sheriff check" }));
     expect(screen.getByText(/mafia found/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Continue night" }));
     expect(screen.getByRole("region", { name: "Mafia table" })).toBeInTheDocument();

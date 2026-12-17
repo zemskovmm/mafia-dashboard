@@ -19,6 +19,7 @@ import {
   checkpoint,
   currentSetupState,
   envelope as federationEnvelope,
+  tableActionCheck,
 } from "./verify-federation-ui.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -198,6 +199,8 @@ export async function runBestMoveScenarios({ page, baseUrl, club, players, api, 
     toggles: [],
   };
   const originalLanguage = club.language;
+  const checkAction = tableActionCheck(page);
+  const advance = page.locator(".live-side-panel .timer-advance");
   const button = (name) => page.getByRole("button", { name, exact: true });
   const card = (seat) => page.locator(`.seat-anchor[data-seat="${seat}"] .player-seat`);
   async function read() {
@@ -272,10 +275,11 @@ export async function runBestMoveScenarios({ page, baseUrl, club, players, api, 
     return restored;
   }
   async function noRetiredControls() {
-    await expect(page.locator(".table-stage input, .table-stage select")).toHaveCount(0);
-    await expect(page.locator('.table-stage [role="checkbox"]')).toHaveCount(0);
     await expect(
-      page.locator(".table-stage button").filter({
+      page.locator(":is(.table-stage,.timer-advance) :is(input,select,[role=checkbox])"),
+    ).toHaveCount(0);
+    await expect(
+      page.locator(".table-stage button, .timer-advance button").filter({
         hasText:
           /Accept number|Accept Best Move|Finish early|Correct spoken slip|Time expired|Read back|Принять номер|Завершить раньше|Исправить оговорку|Время вышло|Прочитано/,
       }),
@@ -284,7 +288,7 @@ export async function runBestMoveScenarios({ page, baseUrl, club, players, api, 
   async function selectionUi(state, w) {
     const { playerSeat, selectedSeats } = state.game.bestMove;
     await expect(page.getByRole("heading", { name: w.heading, exact: true })).toBeVisible();
-    await expect(page.locator(".table-advance button")).toHaveText([w.record, w.skip]);
+    await checkAction(w.skip, w.record);
     assert.equal(await button(w.record).isEnabled(), selectedSeats.length === 3);
     await expect(button(w.skip)).toBeEnabled();
     await noRetiredControls();
@@ -368,10 +372,13 @@ export async function runBestMoveScenarios({ page, baseUrl, club, players, api, 
         cards,
         // The fixed 240px center is a transparent positioning/shadow box, not content.
         center: rect(document.querySelector(".table-center > div")),
-        actions: [...document.querySelectorAll(".table-advance button")].map((el) => ({
-          name: el.textContent.trim(),
-          ...rect(el),
-        })),
+        rail: rect(document.querySelector(".live-side-panel")),
+        actions: [...document.querySelectorAll(".live-side-panel .timer-advance button")].map(
+          (el) => ({
+            name: el.getAttribute("aria-label") ?? el.textContent.trim(),
+            ...rect(el),
+          }),
+        ),
       };
     });
     report.geometry.push({ tag, ...geometry });
@@ -404,7 +411,7 @@ export async function runBestMoveScenarios({ page, baseUrl, club, players, api, 
     }
     for (const [index, action] of geometry.actions.entries()) {
       assert.ok(
-        inside(action, screen) && inside(action, geometry.workspace),
+        inside(action, screen) && inside(action, geometry.rail),
         `${tag}: action clipped: ${action.name}`,
       );
       assert.ok(
@@ -458,13 +465,15 @@ export async function runBestMoveScenarios({ page, baseUrl, club, players, api, 
         await settled();
         const victimName = players.find((p) => p.id === victim.id).nickname;
         await button(w.shots(victimName)).click();
-        await button(w.evaluate).click();
-        await button(w.continue).click();
-        await button(w.don).click();
-        await button(w.sheriff).click();
-        await button(w.record).click();
+        for (const name of [w.evaluate, w.continue, w.don, w.sheriff]) {
+          await advance.getByRole("button", { name, exact: true }).click();
+        }
         await expect.poll(async () => (await read())?.current.state.game.phase).toBe("best-move");
         const empty = await settled();
+        const entered = active(empty.current.state);
+        assert.equal(entered.at(-2).type, "sheriff.check-skipped");
+        assert.equal(entered.at(-1).type, "phase.changed");
+        assert.equal(entered.at(-1).payload.to, "best-move");
         assert.equal(empty.current.state.game.bestMove.playerSeat, victim.seat);
         assert.deepEqual(empty.current.state.game.bestMove.selectedSeats, []);
         await selectionUi(empty.current.state, w);
@@ -539,7 +548,7 @@ export async function runBestMoveScenarios({ page, baseUrl, club, players, api, 
             active(state).filter((e) => /^best-move\.(recorded|skipped)$/.test(e.type)).length,
             1,
           );
-          await expect(page.locator(".table-advance button")).toHaveText([w.morning]);
+          await checkAction(w.morning);
           await noRetiredControls();
           await expect(page.locator(".federation-transcript")).toHaveCount(0);
           return result;

@@ -154,7 +154,6 @@
 }
 /* Nomination rows keep square geometry and a static shared child material. */
 .app-shell[data-glass-settings] .nomination-panel li {
-  min-height: 48px;
   border-radius: 0;
   background: transparent;
   -webkit-backdrop-filter: none;

@@ -81,32 +81,17 @@ afterEach(() => {
 });
 
 describe("TimerControls", () => {
-  it("returns the paused countdown even when the browser cancels the return animation", () => {
-    const target = document.createElement("div");
-    const { container, rerender } = render(<TimerControls />);
+  it("keeps the countdown in the same grid cell through preset, pause and reset", () => {
+    render(<TimerControls />);
+    const face = screen.getByRole("button", { name: "Timer face" });
+    const home = face.parentElement;
     fireEvent.click(screen.getByRole("button", { name: "Start 20 second timer" }));
-    const face = screen.getByRole("button", { name: "Pause timer" });
-    fireEvent.click(face);
-    const home = face.parentElement!;
-    home.getBoundingClientRect = () => new DOMRect(700, 120, 130, 100);
-    target.getBoundingClientRect = () => new DOMRect(560, 90, 80, 80);
-    const moves: Animation[] = [];
-    target.animate = () => {
-      const move = { cancel: vi.fn() } as unknown as Animation;
-      moves.push(move);
-      return move;
-    };
-
-    rerender(<TimerControls tableTarget={target} />);
-    expect(target).toHaveTextContent("20");
-    rerender(<TimerControls />);
-    expect(moves).toHaveLength(2);
-    act(() => {
-      moves[1]!.oncancel?.(new Event("cancel") as AnimationPlaybackEvent);
-    });
-    expect(target).toBeEmptyDOMElement();
-    expect(container).toContainElement(screen.getByRole("button", { name: "Resume timer" }));
+    fireEvent.click(face, { detail: 1 });
+    expect(screen.getByRole("button", { name: "Resume timer" })).toBe(face);
     expect(home).toHaveTextContent("20");
+    fireEvent.click(face, { detail: 2 });
+    expect(home).toContainElement(screen.getByRole("button", { name: "Timer face" }));
+    expect(home).toHaveTextContent("00");
   });
 
   describe("activation glass feedback", () => {

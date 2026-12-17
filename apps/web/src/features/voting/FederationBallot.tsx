@@ -103,26 +103,16 @@ export const FederationBallot = ({
           </div>
         }
         advance={
-          <div className="table-advance-options">
-            {nextSeat !== undefined ? (
-              <button
-                type="button"
-                data-tutorial-action="next-candidate"
-                disabled={paused}
-                onClick={advance}
-              >
-                {t("nextCandidate")}
-              </button>
-            ) : null}
+          (canResolve || nextSeat !== undefined) && (
             <button
               type="button"
-              data-tutorial-action="finish-voting"
-              disabled={!canResolve}
-              onClick={onResolve}
+              data-tutorial-action={canResolve ? "finish-voting" : "next-candidate"}
+              disabled={paused}
+              onClick={canResolve ? onResolve : advance}
             >
-              {t("resolveVoting")}
+              {t(canResolve ? "resolveVoting" : "nextCandidate")}
             </button>
-          </div>
+          )
         }
       />
     </div>

@@ -51,7 +51,7 @@ Still-required coverage after verifier alignment includes:
 - native typing/editing, Tab navigation, button activation, and native dialog cancellation;
 - pointer/touch drawer and player-context behavior, with retired custom key/focus effects absent;
 - 48px core target measurements;
-- approved main/rail geometry, 28px timer-to-voting separation, viewport containment, document overflow, and pairwise core-control overlap;
+- approved main/rail geometry, separation of the clock, phase controls and scrollable voting order in all three music sizes, viewport containment, document overflow, and pairwise core-control overlap;
 - a complete setup-to-live-day path at every approved viewport.
 
 Run the full moderator journey with:

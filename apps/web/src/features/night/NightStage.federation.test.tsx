@@ -66,6 +66,52 @@ const Harness = ({
 };
 
 describe("federation NightStage", () => {
+  it("selects and changes a check target without recording it until explicit confirmation", async () => {
+    const user = userEvent.setup();
+    const initial = completeMafiaShots(resolveMafiaShots(night()).game);
+    const sheriff = initial.players.find((player) => player.role === "sheriff")!;
+    const don = initial.players.find((player) => player.role === "don")!;
+    const changed = vi.fn();
+    const accepted = vi.fn();
+    render(<Harness initial={initial} changed={changed} accepted={accepted} />);
+
+    const button = (name: string) => screen.getByRole("button", { name });
+    const first = button(`Don check ${playerLabel(don)}`);
+    const target = button(`Don check ${playerLabel(sheriff)}`);
+    await user.click(first);
+    expect(accepted).not.toHaveBeenCalled();
+    expect(first).toHaveAttribute("aria-pressed", "true");
+    expect(first).toHaveClass("is-voting-highlight");
+    await user.click(first);
+    expect(first).toHaveAttribute("aria-pressed", "false");
+    expect(button("Don check")).toBeDisabled();
+    await user.click(first);
+    await user.click(target);
+    expect(first).toHaveAttribute("aria-pressed", "false");
+    expect(target).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      `#${sheriff.seat} ${playerLabel(sheriff)}`,
+    );
+    expect(changed).not.toHaveBeenCalled();
+    expect(accepted).not.toHaveBeenCalled();
+    await user.click(button("Don check"));
+    expect(accepted).toHaveBeenCalledExactlyOnceWith({
+      type: "don.checked",
+      payload: { targetSeat: sheriff.seat, match: true },
+    });
+    await user.click(button("Proceed to Sheriff check"));
+    expect(button("Sheriff check")).toBeDisabled();
+    await user.click(button(`Sheriff check ${playerLabel(don)}`));
+    expect(button("Sheriff check")).toBeEnabled();
+    expect(accepted).toHaveBeenCalledTimes(2);
+    await user.click(button("Skip Sheriff check"));
+    expect(accepted).toHaveBeenLastCalledWith({ type: "sheriff.check-skipped", payload: {} });
+    expect(changed.mock.lastCall?.[0]).toMatchObject({
+      phase: "night-resolution",
+      sheriffChecksPerformed: 0,
+    });
+  });
+
   it("records and plays both checks when their owners died on prior nights", async () => {
     const user = userEvent.setup();
     let base = day();
@@ -81,9 +127,15 @@ describe("federation NightStage", () => {
     await user.click(screen.getByRole("button", { name: "Continue night" }));
     expect(screen.getByText("Don check")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: `Don check ${playerLabel(sheriff)}` }));
+    await user.click(screen.getByRole("button", { name: "Don check" }));
     expect(screen.getByText("Sheriff found")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Proceed to Sheriff check" }));
     await user.click(screen.getByRole("button", { name: `Sheriff check ${playerLabel(mafia)}` }));
+    await user.click(screen.getByRole("button", { name: "Sheriff check" }));
+    expect(accepted).toHaveBeenLastCalledWith({
+      type: "sheriff.checked",
+      payload: { targetSeat: mafia.seat, match: true },
+    });
     expect(screen.getByText("Mafia found")).toBeInTheDocument();
 
     expect(accepted.mock.calls.map(([draft]) => draft.type)).toContain(
@@ -93,6 +145,55 @@ describe("federation NightStage", () => {
       type: "night.check-windows-opened",
       payload: { roles: ["don", "sheriff"] },
     });
+  });
+
+  it.each(["don", "sheriff"] as const)(
+    "requires confirmation rather than Skip for an underway sanctioned %s check",
+    async (role) => {
+      const user = userEvent.setup();
+      const donWindow = completeMafiaShots(resolveMafiaShots(night()).game);
+      const activeWindow = role === "don" ? donWindow : skipDonCheck(donWindow);
+      const owner = activeWindow.players.find((player) => player.role === role)!;
+      const target = activeWindow.players.find((player) => player.role === "citizen")!;
+      const initial = applyGameEvent(activeWindow, {
+        type: "discipline.removal-observed",
+        payload: {
+          seat: owner.seat,
+          stage: role === "don" ? "don-check" : "sheriff-check",
+          rule: "6.2.2",
+          reason: "",
+          checkInProgress: true,
+        },
+      });
+      const accepted = vi.fn();
+      render(<Harness initial={initial} changed={vi.fn()} accepted={accepted} />);
+      const label = role === "don" ? "Don check" : "Sheriff check";
+      expect(screen.getByRole("button", { name: `Skip ${label}` })).toBeDisabled();
+      await user.click(screen.getByRole("button", { name: `${label} ${playerLabel(target)}` }));
+      expect(accepted).not.toHaveBeenCalled();
+      await user.click(screen.getByRole("button", { name: label }));
+      expect(accepted).toHaveBeenCalledExactlyOnceWith({
+        type: `${role}.checked`,
+        payload: { targetSeat: target.seat, match: false },
+      });
+    },
+  );
+
+  it("keeps an unavailable restored check unselectable while allowing its legacy skip", async () => {
+    const user = userEvent.setup();
+    const base = night();
+    const owner = base.players.find((player) => player.role === "don")!;
+    const initial: GameState = {
+      ...markPlayerInactive(base, owner.seat, "eliminated"),
+      phase: "night-don",
+      nightCheckEligibility: undefined,
+    };
+    const accepted = vi.fn();
+    render(<Harness initial={initial} changed={vi.fn()} accepted={accepted} />);
+    expect(screen.queryByRole("button", { name: /^Don check Player/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Don check" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Skip Don check" }));
+    expect(accepted).toHaveBeenCalledExactlyOnceWith({ type: "don.check-skipped", payload: {} });
   });
 
   it.each(["en", "ru"] as const)(
@@ -127,7 +228,7 @@ describe("federation NightStage", () => {
       const evaluate = screen.getByRole("button", {
         name: locale === "en" ? "Evaluate Mafia shots" : "Определить результат выстрелов мафии",
       });
-      const actions = document.querySelectorAll(".table-advance button");
+      const actions = document.querySelectorAll(".phase-action-row > button");
       expect(actions).toHaveLength(2);
       expect(actions[0]).toBe(toggle);
       expect(actions[1]).toBe(evaluate);
@@ -206,7 +307,7 @@ describe("federation NightStage", () => {
   );
 
   it.each(["en", "ru"] as const)(
-    "does not label an eligible first victim's Best Move as morning in %s",
+    "shows morning without a Best Move entry button after an explicit skip in %s",
     (locale) => {
       const initial = night();
       const victim = initial.players.find((p) => p.role === "citizen")!;
@@ -217,21 +318,28 @@ describe("federation NightStage", () => {
           ),
         ),
       );
+      const skipped = applyGameEvent(
+        applyGameEvent(resolved, { type: "phase.changed", payload: { to: "best-move" } }),
+        { type: "best-move.skipped", payload: {} },
+      );
       render(
         <I18nProvider locale={locale}>
-          <NightStage game={resolved} onGameChange={vi.fn()} onEvent={vi.fn()} />
+          <NightStage game={skipped} onGameChange={vi.fn()} onEvent={vi.fn()} />
         </I18nProvider>,
       );
       expect(
-        screen.getByRole("button", {
+        screen.queryByRole("button", {
           name: locale === "en" ? "Record Best Move" : "Записать лучший ход",
         }),
-      ).toBeInTheDocument();
+      ).toBeNull();
       expect(
-        screen.queryByRole("button", {
+        screen.getByRole("button", {
           name: locale === "en" ? "Announce morning" : "Объявить утро",
         }),
-      ).toBeNull();
+      ).toBeEnabled();
+      expect(screen.getByRole("status")).toHaveTextContent(
+        `#${victim.seat} ${playerLabel(victim)}`,
+      );
     },
   );
 

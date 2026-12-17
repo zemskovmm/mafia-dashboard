@@ -1,5 +1,5 @@
 import { useContext, useState, type CSSProperties } from "react";
-import { RotateCcw } from "lucide-react";
+import { RotateCcw, ScanSearch, SkipForward, ThumbsDown, ThumbsUp } from "lucide-react";
 import {
   applyGameEvent,
   completeMafiaShots,
@@ -9,7 +9,6 @@ import {
   getNightCheckWindowsToOpen,
   getMafiaShotResult,
   isNightCheckEligible,
-  prepareBestMove,
   performDonCheck,
   performSheriffCheck,
   resolveMafiaShots,
@@ -26,8 +25,8 @@ import { NightShootingObservation, ShotTargetIcon } from "./NightShootingObserva
 import type { ShootingLayout } from "./shooting-layout.js";
 import type { TableSeatView } from "../table/GameTable.js";
 import "./shooting-layout.css";
+import "./night-status.css";
 import { HostBoard, HostPresentationContext } from "../game/HostBoard.js";
-import { LiquidCardGlass } from "../theme/LiquidCardGlass.js";
 import { usePlayerDisplayName } from "../players/player-display.js";
 
 interface NightStageProps {
@@ -107,14 +106,16 @@ export const NightStage = ({
     const layout = onTable ? shootingLayout : "original";
     const strip = layout === "strip";
     const focus = layout === "focus";
-    const observation = (
-      <NightShootingObservation
-        active={observingShots}
-        iconOnly={onTable}
-        onToggle={() => setObservationNight(observingShots ? null : game.day)}
-      />
-    );
     const evaluateLabel = t("night.evaluateShots");
+    const evaluate = () => {
+      const { secretShots: shots, result, game: next } = resolveMafiaShots(game);
+      if (onAcceptedEvent) {
+        onAcceptedEvent({ type: "mafia.shots-resolved", payload: { shots, result } });
+      } else {
+        onEvent("mafia.shots-resolved", { shots, result, day: game.day });
+        onGameChange(next);
+      }
+    };
     const shooters = activePlayers
       .filter(({ team }) => team === "black")
       .map((player) => player.seat)
@@ -290,6 +291,10 @@ export const NightStage = ({
                 {shooterButtons(target)}
               </div>
             )}
+          </div>
+        }
+        advance={
+          <>
             {strip && (
               <div className="shooter-strip" role="group" aria-label={t("night.layout.strip")}>
                 {[null, ...shooters].map((seat) => (
@@ -310,49 +315,35 @@ export const NightStage = ({
                 ))}
               </div>
             )}
-            {!onTable && observation}
-          </div>
-        }
-        advance={
-          <>
-            {strip && (
+            <div className="phase-action-row">
+              {strip && (
+                <button
+                  type="button"
+                  className="reset-shot-assignments"
+                  aria-label={t("night.resetAssignments")}
+                  aria-description={t("night.resetHint")}
+                  title={t("night.resetHint")}
+                  disabled={!assigned && !observingShots && selectedShooter === null}
+                  onClick={resetAssignments}
+                >
+                  <RotateCcw aria-hidden="true" />
+                </button>
+              )}
+              <NightShootingObservation
+                active={observingShots}
+                iconOnly={onTable}
+                onToggle={() => setObservationNight(observingShots ? null : game.day)}
+              />
               <button
                 type="button"
-                className="reset-shot-assignments"
-                aria-label={t("night.resetAssignments")}
-                aria-description={t("night.resetHint")}
-                title={t("night.resetHint")}
-                disabled={!assigned && !observingShots && selectedShooter === null}
-                onClick={resetAssignments}
+                className="evaluate-mafia-shots"
+                aria-label={evaluateLabel}
+                title={evaluateLabel}
+                onClick={evaluate}
               >
-                <RotateCcw aria-hidden="true" size={27} />
+                {onTable ? <ShotTargetIcon variant="hit" /> : evaluateLabel}
               </button>
-            )}
-            {onTable && observation}
-            <button
-              type="button"
-              className="evaluate-mafia-shots"
-              aria-label={onTable ? evaluateLabel : undefined}
-              title={onTable ? evaluateLabel : undefined}
-              onClick={() => {
-                const resolution = resolveMafiaShots(game);
-                if (onAcceptedEvent !== undefined) {
-                  onAcceptedEvent({
-                    type: "mafia.shots-resolved",
-                    payload: { shots: resolution.secretShots, result: resolution.result },
-                  });
-                } else {
-                  onEvent("mafia.shots-resolved", {
-                    shots: resolution.secretShots,
-                    result: resolution.result,
-                    day: game.day,
-                  });
-                  onGameChange(resolution.game);
-                }
-              }}
-            >
-              {onTable ? <ShotTargetIcon variant="hit" /> : evaluateLabel}
-            </button>
+            </div>
           </>
         }
       />
@@ -373,11 +364,7 @@ export const NightStage = ({
           mafiaShooter: player.team === "black" && game.shotAssignments[player.seat] !== undefined,
           provisionalDeceased: result.kind === "kill" && player.seat === result.targetSeat,
         }))}
-        center={
-          <div className="table-night-center">
-            <MafiaShotResultCard game={game} result={result} />
-          </div>
-        }
+        center={<MafiaShotStatus game={game} result={result} />}
         advance={
           <button
             type="button"
@@ -398,79 +385,29 @@ export const NightStage = ({
     );
   }
 
-  if (game.phase === "night-don") {
+  if (game.phase === "night-don" || game.phase === "night-sheriff") {
+    const don = game.phase === "night-don";
+    const eligible = don ? donEligible : sheriffEligible;
     return (
-      <HostBoard
+      <NightCheckWindow
+        key={`${game.day}:${game.phase}:${eligible}`}
+        game={game}
+        eligible={eligible}
         onSeatPenalty={onSeatPenalty}
         hostName={tableHostName}
-        privacyHidden={false}
-        seats={game.players.map((player) => ({
-          playerId: player.id,
-          ...player,
-          name: displayName(player),
-          mafiaShooter: donEligible && player.role === "don",
-          nightCheckHighlight: donEligible && player.role === "don",
-        }))}
-        seatActionLabel={
-          donEligible ? (seat) => t("night.donCheckTarget", { name: seat.name }) : undefined
-        }
-        seatActionDisabled={donEligible ? undefined : () => true}
-        onSeatClick={
-          donEligible
-            ? (targetSeat) => {
-                const check = performDonCheck(game, targetSeat);
-                if (onAcceptedEvent !== undefined) {
-                  onAcceptedEvent({
-                    type: "don.checked",
-                    payload: { targetSeat, match: check.result.match },
-                  });
-                } else {
-                  onGameChange(check.game);
-                  onEvent("don.checked", { ...check.result });
-                }
-              }
-            : undefined
-        }
-        center={
-          <div className="table-check-center">
-            <span className="table-prompt">{t("night.donCheck")}</span>
-            <strong>{t("night.selectDonTarget")}</strong>
-          </div>
-        }
-        advance={
-          donEligible ? (
-            <div className="table-advance-options">
-              <button type="button" disabled>
-                {t("night.selectPlayer")}
-              </button>
-              <button
-                type="button"
-                className="table-advance-secondary"
-                disabled={
-                  !!game.disciplinaryRemovals?.some(
-                    (r) => r.stage === "don-check" && r.checkCompletionPending,
-                  )
-                }
-                onClick={skipDon}
-              >
-                {t("night.skipDon")}
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              className="table-advance-secondary"
-              disabled={
-                !!game.disciplinaryRemovals?.some(
-                  (r) => r.stage === "don-check" && r.checkCompletionPending,
-                )
-              }
-              onClick={skipDon}
-            >
-              {t("night.skipDon")}
-            </button>
-          )
-        }
+        onSkip={don ? skipDon : skipSheriff}
+        onCheck={(targetSeat) => {
+          const check = don
+            ? performDonCheck(game, targetSeat)
+            : performSheriffCheck(game, targetSeat);
+          const type = don ? "don.checked" : "sheriff.checked";
+          if (onAcceptedEvent) {
+            onAcceptedEvent({ type, payload: { targetSeat, match: check.result.match } });
+          } else {
+            onGameChange(check.game);
+            onEvent(type, { ...check.result });
+          }
+        }}
       />
     );
   }
@@ -490,16 +427,16 @@ export const NightStage = ({
           current: player.seat === game.checkResult?.targetSeat,
         }))}
         center={
-          <div className="table-check-center" role="status" aria-label={t("night.donCheckResult")}>
-            <strong>
+          <div className="night-status" role="status" aria-label={t("night.donCheckResult")}>
+            <span>
               {t("night.donChecked", {
                 seat: game.checkResult.targetSeat,
                 name: target === undefined ? t("night.player") : displayName(target),
               })}
-            </strong>
-            <div className="secret-result">
+            </span>
+            <strong>
               {game.checkResult.match ? t("night.sheriffFound") : t("night.notSheriff")}
-            </div>
+            </strong>
             <small>{t("night.donReadback", { seat: game.checkResult.targetSeat })}</small>
           </div>
         }
@@ -513,83 +450,6 @@ export const NightStage = ({
           >
             {sheriffEligible ? t("night.proceedSheriff") : t("night.continue")}
           </button>
-        }
-      />
-    );
-  }
-
-  if (game.phase === "night-sheriff") {
-    return (
-      <HostBoard
-        onSeatPenalty={onSeatPenalty}
-        hostName={tableHostName}
-        privacyHidden={false}
-        seats={game.players.map((player) => ({
-          playerId: player.id,
-          ...player,
-          name: displayName(player),
-          sheriffHighlight: sheriffEligible && player.role === "sheriff",
-          nightCheckHighlight: sheriffEligible && player.role === "sheriff",
-        }))}
-        seatActionLabel={
-          sheriffEligible ? (seat) => t("night.sheriffCheckTarget", { name: seat.name }) : undefined
-        }
-        seatActionDisabled={sheriffEligible ? undefined : () => true}
-        onSeatClick={
-          sheriffEligible
-            ? (targetSeat) => {
-                const check = performSheriffCheck(game, targetSeat);
-                if (onAcceptedEvent !== undefined) {
-                  onAcceptedEvent({
-                    type: "sheriff.checked",
-                    payload: { targetSeat, match: check.result.match },
-                  });
-                } else {
-                  onGameChange(check.game);
-                  onEvent("sheriff.checked", { ...check.result });
-                }
-              }
-            : undefined
-        }
-        center={
-          <div className="table-check-center">
-            <span className="table-prompt">{t("night.sheriffCheck")}</span>
-            <strong>{t("night.selectSheriffTarget")}</strong>
-          </div>
-        }
-        advance={
-          sheriffEligible ? (
-            <div className="table-advance-options">
-              <button type="button" disabled>
-                {t("night.selectPlayer")}
-              </button>
-              <button
-                type="button"
-                className="table-advance-secondary"
-                disabled={
-                  !!game.disciplinaryRemovals?.some(
-                    (r) => r.stage === "sheriff-check" && r.checkCompletionPending,
-                  )
-                }
-                onClick={skipSheriff}
-              >
-                {t("night.skipSheriff")}
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              className="table-advance-secondary"
-              disabled={
-                !!game.disciplinaryRemovals?.some(
-                  (r) => r.stage === "sheriff-check" && r.checkCompletionPending,
-                )
-              }
-              onClick={skipSheriff}
-            >
-              {t("night.skipSheriff")}
-            </button>
-          )
         }
       />
     );
@@ -610,21 +470,20 @@ export const NightStage = ({
           current: player.seat === game.checkResult?.targetSeat,
         }))}
         center={
-          <div
-            className="table-check-center"
-            role="status"
-            aria-label={t("night.sheriffCheckResult")}
-          >
-            <strong>
+          <div className="night-status" role="status" aria-label={t("night.sheriffCheckResult")}>
+            <span>
               {t("night.sheriffChecked", {
                 seat: game.checkResult.targetSeat,
                 name: target === undefined ? t("night.player") : displayName(target),
               })}
-            </strong>
-            <div className="secret-result">
-              {game.checkResult.match ? t("night.mafiaFound") : t("night.notMafia")}
-            </div>
+            </span>
+            <strong>{game.checkResult.match ? t("night.mafiaFound") : t("night.notMafia")}</strong>
             <small>
+              {game.checkResult.match ? (
+                <ThumbsDown aria-hidden="true" />
+              ) : (
+                <ThumbsUp aria-hidden="true" />
+              )}
               {t(
                 game.checkResult.match ? "night.sheriffBlackReadback" : "night.sheriffRedReadback",
                 {
@@ -655,6 +514,7 @@ export const NightStage = ({
   }
 
   if (game.phase === "night-resolution") {
+    const sheriffPending = getNightCheckWindowsToOpen(game).length > 0;
     return (
       <HostBoard
         onSeatPenalty={onSeatPenalty}
@@ -666,16 +526,13 @@ export const NightStage = ({
           name: displayName(player),
         }))}
         center={
-          <div className="table-check-center">
-            <span className="table-prompt">
-              {getNightCheckWindowsToOpen(game).length > 0
-                ? t("night.sheriffCheck")
-                : t("night.stageComplete")}
-            </span>
-            {game.nightResult === undefined ? null : (
-              <MafiaShotResultCard game={game} result={game.nightResult} />
-            )}
-          </div>
+          sheriffPending || !game.nightResult ? (
+            <div className="night-status" role="status">
+              <strong>{t(sheriffPending ? "night.sheriffPending" : "night.stageComplete")}</strong>
+            </div>
+          ) : (
+            <MafiaShotStatus game={game} result={game.nightResult} />
+          )
         }
         advance={
           <button
@@ -690,13 +547,7 @@ export const NightStage = ({
               acceptNightAdvance(next, { day: next.day });
             }}
           >
-            {t(
-              getNightCheckWindowsToOpen(game).length > 0
-                ? "night.proceedSheriff"
-                : prepareBestMove(game).phase === "best-move"
-                  ? "night.recordBestMove"
-                  : "night.announceMorning",
-            )}
+            {t(sheriffPending ? "night.proceedSheriff" : "night.announceMorning")}
           </button>
         }
       />
@@ -710,7 +561,93 @@ export const NightStage = ({
   );
 };
 
-const MafiaShotResultCard = ({
+// The draft belongs to this check window, not to one of the two board renderers.
+const NightCheckWindow = ({
+  game,
+  eligible,
+  hostName,
+  onSeatPenalty,
+  onSkip,
+  onCheck,
+}: Pick<NightStageProps, "game" | "hostName" | "onSeatPenalty"> & {
+  readonly eligible: boolean;
+  readonly onSkip: () => void;
+  readonly onCheck: (seat: number) => void;
+}) => {
+  const { t } = useMessages(nightMessages);
+  const displayName = usePlayerDisplayName();
+  const [targetSeat, setTargetSeat] = useState<number>();
+  const target = game.players.find(({ seat }) => seat === targetSeat);
+  const don = game.phase === "night-don";
+  const checkLabel = t(don ? "night.donCheck" : "night.sheriffCheck");
+  const skipLabel = t(don ? "night.skipDon" : "night.skipSheriff");
+  const mustComplete = game.disciplinaryRemovals?.some(
+    (r) => r.stage === (don ? "don-check" : "sheriff-check") && r.checkCompletionPending,
+  );
+  return (
+    <HostBoard
+      onSeatPenalty={onSeatPenalty}
+      hostName={hostName}
+      privacyHidden={false}
+      seats={game.players.map((player) => ({
+        playerId: player.id,
+        ...player,
+        name: displayName(player),
+        mafiaShooter: eligible && don && player.role === "don",
+        sheriffHighlight: eligible && !don && player.role === "sheriff",
+        nightCheckHighlight: eligible && player.role === (don ? "don" : "sheriff"),
+        pressed: player.seat === targetSeat,
+        votingHighlight: player.seat === targetSeat,
+      }))}
+      seatActionLabel={
+        eligible
+          ? (seat) =>
+              t(don ? "night.donCheckTarget" : "night.sheriffCheckTarget", { name: seat.name })
+          : undefined
+      }
+      seatActionDisabled={() => !eligible}
+      onSeatClick={
+        eligible ? (seat) => setTargetSeat(seat === targetSeat ? undefined : seat) : undefined
+      }
+      center={
+        <div className="night-status" role="status">
+          <span className="table-prompt">{checkLabel}</span>
+          <strong>
+            {target
+              ? `#${target.seat} ${displayName(target)}`
+              : t(eligible ? "night.selectPlayer" : "night.checkUnavailable")}
+          </strong>
+          {eligible && <small>{t("night.checkSeconds")}</small>}
+        </div>
+      }
+      advance={
+        <div className="phase-action-row">
+          <button
+            type="button"
+            className="table-advance-secondary"
+            aria-label={skipLabel}
+            title={skipLabel}
+            disabled={mustComplete || (!eligible && game.nightCheckEligibility !== undefined)}
+            onClick={onSkip}
+          >
+            <SkipForward aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label={checkLabel}
+            title={checkLabel}
+            disabled={!eligible || !target}
+            onClick={() => target && onCheck(target.seat)}
+          >
+            <ScanSearch aria-hidden="true" />
+          </button>
+        </div>
+      }
+    />
+  );
+};
+
+const MafiaShotStatus = ({
   game,
   result,
 }: {
@@ -724,42 +661,30 @@ const MafiaShotResultCard = ({
       ? undefined
       : game.players.find(({ seat }) => seat === result.targetSeat);
 
-  if (result.kind === "miss") {
-    return (
-      <div className="night-miss-card" role="group" aria-label={t("night.mafiaMissed")}>
-        <span className="table-prompt">{t("night.mafiaMissed")}</span>
-        <strong>{t("night.noPlayerDied")}</strong>
-      </div>
-    );
-  }
-  if (result.kind === "no-effect") {
-    return (
-      <div className="night-miss-card" role="status" aria-label={t("night.mafiaNoEffect")}>
-        <span className="table-prompt">{t("night.noEffect")}</span>
-        <strong>
-          {t("night.wasAlreadyOut", {
-            name:
-              target === undefined
-                ? t("night.seat", { seat: result.targetSeat })
-                : displayName(target),
-          })}
-        </strong>
-      </div>
-    );
-  }
+  const prompt = t(
+    result.kind === "kill"
+      ? "night.deceasedPlayer"
+      : result.kind === "miss"
+        ? "night.mafiaMissed"
+        : "night.noEffect",
+  );
   return (
     <div
-      className="deceased-player-card"
-      data-player-glass="deceased"
-      role="group"
-      aria-label={t("night.deceasedPlayer")}
+      className="night-status"
+      role="status"
+      aria-label={result.kind === "no-effect" ? t("night.mafiaNoEffect") : prompt}
     >
-      <LiquidCardGlass />
-      <span className="table-prompt">{t("night.deceasedPlayer")}</span>
-      <strong>#{target?.seat ?? result.targetSeat}</strong>
-      <span>
-        {target === undefined ? t("night.seat", { seat: result.targetSeat }) : displayName(target)}
-      </span>
+      {game.phase === "night-resolution" && <small>{t("night.stageComplete")}</small>}
+      <span className="table-prompt">{prompt}</span>
+      <strong>
+        {result.kind === "miss"
+          ? t("night.noPlayerDied")
+          : result.kind === "kill"
+            ? `#${result.targetSeat} ${target ? displayName(target) : t("night.player")}`
+            : t("night.wasAlreadyOut", {
+                name: target ? displayName(target) : t("night.seat", { seat: result.targetSeat }),
+              })}
+      </strong>
     </div>
   );
 };

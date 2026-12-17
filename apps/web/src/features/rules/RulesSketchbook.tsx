@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -8,7 +9,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { rulesReaderMessages as labels } from "../../i18n/messages/rules-reader.js";
-import type { RulesChapter, RulesSketchbookProps } from "./rules-types.js";
+import type { RulePassage, RulesChapter, RulesSketchbookProps } from "./rules-types.js";
 import { useVisualEffect } from "../effects/GraphicsProvider.js";
 import { clubArt, nightArt } from "./rules-book-assets.js";
 import "./rules-sketchbook.css";
@@ -179,6 +180,7 @@ function Illustration({
 }
 
 interface LeafProps {
+  highlight?: RulePassage & { id: string };
   position: Position;
   face: "art" | "text";
   chapters: readonly RulesChapter[];
@@ -191,6 +193,7 @@ interface LeafProps {
   enhanced?: boolean;
 }
 function Leaf({
+  highlight,
   position,
   face,
   chapters,
@@ -321,7 +324,19 @@ function Leaf({
                 </span>
                 <div>
                   <h3>{title}</h3>
-                  <p>{text}</p>
+                  <p>
+                    {highlight?.item === i
+                      ? text.match(/[^.]+\.?\s*/g)?.map((sentence, index) =>
+                          index === highlight.sentence ? (
+                            <mark id={highlight.id} key={index}>
+                              {sentence}
+                            </mark>
+                          ) : (
+                            sentence
+                          ),
+                        )
+                      : text}
+                  </p>
                 </div>
               </section>
             ))}
@@ -349,7 +364,8 @@ function Leaf({
 
 export default function RulesSketchbook({
   open,
-  targetId,
+  passage,
+  targetId = passage?.chapter,
   locale,
   chapters,
   onClose,
@@ -362,6 +378,15 @@ export default function RulesSketchbook({
   const [layout, setLayout] = useState(dimensions);
   const [turn, setTurn] = useState<Turn | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const passageId = useId();
+  const activePassage =
+    open &&
+    !turn &&
+    passage &&
+    chapters[position.chapter]?.id === passage.chapter &&
+    (!enhanced || !layout.single || position.side === "text")
+      ? passage
+      : undefined;
   const book = useRef<HTMLDivElement>(null);
   const hasOpened = useRef(false);
   const activeTurn = useRef<Turn | null>(null);
@@ -426,6 +451,22 @@ export default function RulesSketchbook({
       document.body.classList.remove("rules-sketchbook-open");
     };
   }, [open]);
+
+  // Measure after showModal and page layout. Scroll the leaf, never the game underneath.
+  useEffect(() => {
+    if (!activePassage) return;
+    const request = requestAnimationFrame(() => {
+      const leaf = dialog.current?.querySelector<HTMLElement>(".rs-spread .rs-body");
+      const mark = leaf?.querySelector("mark");
+      if (!leaf || !mark) return;
+      const page = leaf.getBoundingClientRect();
+      const text = mark.getBoundingClientRect();
+      if (text.top < page.top || text.bottom > page.bottom - 22) {
+        leaf.scrollTop += text.top - page.top - Math.max(0, (page.height - text.height) / 2);
+      }
+    });
+    return () => cancelAnimationFrame(request);
+  }, [activePassage, locale, enhanced, layout.width, layout.height]);
 
   const releaseCapture = () => {
     const id = drag.current?.id;
@@ -694,6 +735,7 @@ export default function RulesSketchbook({
       className="rules-sketchbook"
       data-presentation={enhanced ? "enhanced" : "flat"}
       aria-label={enhanced ? labels[locale].book : labels[locale].flatBook}
+      aria-describedby={activePassage ? passageId : undefined}
       lang={locale}
       onCancel={(event) => {
         event.preventDefault();
@@ -768,6 +810,7 @@ export default function RulesSketchbook({
                     (enhanced && (!layout.single || visibleSide === face))) && (
                     <Leaf
                       key={face}
+                      highlight={activePassage && { ...activePassage, id: passageId }}
                       position={visiblePosition(face)}
                       face={face}
                       chapters={chapters}

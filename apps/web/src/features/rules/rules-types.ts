@@ -24,11 +24,19 @@ export interface RulesChapter {
   readonly ru: RulesChapterText;
 }
 
+/** Zero-based guide coordinates, shared by both translations. */
+export interface RulePassage {
+  readonly chapter: string;
+  readonly item: number;
+  readonly sentence: number;
+}
+
 export interface RulesSketchbookProps {
   readonly open: boolean;
   /** The host keeps optional presentation flat until shared assets are ready. */
   readonly enhancedReady?: boolean;
   readonly targetId?: string;
+  readonly passage?: RulePassage;
   readonly locale: Locale;
   readonly chapters: readonly RulesChapter[];
   readonly onClose: () => void;

@@ -145,8 +145,10 @@ export const GameTable = ({
         }
       >
         <VgpuTableLightingCanvas />
-        <div className="table-center">{center}</div>
-        {readOnly ? null : (
+        <div className={advance === false ? "table-center is-status-only" : "table-center"}>
+          {center}
+        </div>
+        {readOnly || advance === false ? null : (
           <div className="table-advance">
             {advance ?? (
               <button type="button" disabled>

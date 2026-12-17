@@ -1,4 +1,12 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { listMusicPlaylistItems } from "../../api/client.js";
 import type { MusicPlaylistItem } from "../../api/client.js";
@@ -34,6 +42,7 @@ interface YouTubePlaylistPlayerProps {
   readonly playlistId: string;
   readonly onStateChange: (state: YouTubePlaybackState) => void;
   readonly expanded?: boolean;
+  readonly hidden?: boolean;
   readonly playlistPicker?: ReactNode;
   readonly reloadRequest?: number;
   readonly rememberedQueueOrder?: readonly string[];
@@ -206,6 +215,7 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
       playlistId,
       onStateChange,
       expanded = false,
+      hidden = false,
       playlistPicker,
       reloadRequest = 0,
       rememberedQueueOrder = EMPTY_QUEUE_ORDER,
@@ -272,6 +282,7 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
     const onStateChangeRef = useRef(onStateChange);
     onStateChangeRef.current = onStateChange;
     const playbackStateRef = useRef<YouTubePlaybackState>("idle");
+    const hiddenRef = useRef(hidden);
     const draggedIndexRef = useRef<number | null>(null);
     const pointerDropIndexRef = useRef<number | null>(null);
     const tagSwipeStartRef = useRef<{
@@ -305,6 +316,16 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
       seekTargetRef.current = null;
       setSeekTarget(null);
     }
+
+    // Keep the iframe and its current occurrence, but never play YouTube behind
+    // the handle. The provider can report PLAYING after an asynchronous load.
+    useLayoutEffect(() => {
+      hiddenRef.current = hidden;
+      if (!hidden) return;
+      pendingOpeningFadeRef.current = false;
+      // Queue pause behind any in-flight play, even before getPlayerState catches up.
+      controllerRef.current?.pause();
+    }, [hidden]);
 
     useEffect(() => {
       if (handledReloadRequest.current === reloadRequest) return;
@@ -470,6 +491,10 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
                   normalizedPlaylistIdRef.current.length === 0
                 )
                   return;
+                if (hiddenRef.current && data === window.YT?.PlayerState.PLAYING) {
+                  target.pauseVideo();
+                  return;
+                }
                 if (reconcileNativeTransition(target, data)) return;
                 if (data === window.YT?.PlayerState.CUED) {
                   clearSeekTarget();
@@ -499,6 +524,7 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
                   setPlayerReady(true);
                   onStateChangeRef.current("playing");
                 } else if (data === window.YT?.PlayerState.ENDED) {
+                  if (hiddenRef.current) return;
                   const loadedEntry = currentEntry();
                   if (loadedEntry !== null) {
                     // A second ENDED while the next entry is loading must not
@@ -712,7 +738,7 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
       setPlayerReady(false);
       controllerRef.current?.cancelActiveFade();
       onStateChangeRef.current("loading");
-      if (playbackStateRef.current === "playing") {
+      if (playbackStateRef.current === "playing" && !hiddenRef.current) {
         player.loadPlaylist(playlist, index, seconds);
       } else {
         player.cuePlaylist(playlist, index, seconds);
@@ -741,7 +767,7 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
       playbackStateRef.current = "loading";
       onStateChangeRef.current("loading");
       const videoIds = items.map((entry) => entry.videoId);
-      if (autoplay) player.loadPlaylist(videoIds, index, seconds);
+      if (autoplay && !hiddenRef.current) player.loadPlaylist(videoIds, index, seconds);
       else player.cuePlaylist(videoIds, index, seconds);
     }
 
@@ -849,6 +875,7 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
 
     useImperativeHandle(ref, () => ({
       async fadeIn() {
+        if (hiddenRef.current) return false;
         if (!readyRef.current || controllerRef.current === null) {
           onStateChange(playlistId.trim().length === 0 ? "error" : "loading");
           return false;
@@ -868,6 +895,7 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
       startOpeningQueue() {
         const player = playerRef.current;
         if (
+          hiddenRef.current ||
           player === null ||
           controllerRef.current === null ||
           !readyRef.current ||
@@ -893,6 +921,7 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
       playFirstRegularTrack() {
         const player = playerRef.current;
         if (
+          hiddenRef.current ||
           player === null ||
           !readyRef.current ||
           queueUnavailableRef.current ||
@@ -1199,7 +1228,7 @@ export const YouTubePlaylistPlayer = forwardRef<YouTubePlayerHandle, YouTubePlay
         {frame}
         <YouTubeSeekBar
           key={`${normalizedPlaylistId}:${reloadRequest}:${seekTarget?.revision ?? 0}`}
-          target={seekTarget}
+          target={hidden ? null : seekTarget}
           isCurrent={isSeekTargetCurrent}
         />
       </>

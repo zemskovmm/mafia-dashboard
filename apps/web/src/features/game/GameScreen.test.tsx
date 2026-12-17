@@ -1058,7 +1058,7 @@ describe("GameScreen", () => {
       );
     };
     render(<CarCrashHarness />);
-    await user.click(screen.getByRole("button", { name: /resolve car crash/i }));
+    await user.click(screen.getByRole("button", { name: "Finish voting" }));
 
     expect(screen.getByRole("heading", { name: "Car crash result" })).toBeInTheDocument();
     expect(screen.getByRole("status", { name: "Car-crash result" })).toHaveTextContent(

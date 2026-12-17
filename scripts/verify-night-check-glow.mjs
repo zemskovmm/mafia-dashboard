@@ -153,9 +153,31 @@ try {
           compatMode: await page.evaluate(() => document.compatMode),
         };
         if (mode === "check" || mode === "prior") await screenshot(`${renderer}-${role}-${mode}`);
-        // Deceased targets remain checkable; the result stage keeps its existing dimming.
+        // This isolated NightStage has no app sidebar. Exercise its real action row.
+        const label = role === "don" ? "Don check" : "Sheriff check";
+        const actions = page.locator(".phase-action-row");
+        const confirm = actions.getByRole("button", { name: label, exact: true });
+        await expect(
+          actions.getByRole("button", { name: `Skip ${label}`, exact: true }),
+        ).toBeEnabled();
+        await expect(confirm).toBeDisabled();
         await other.click();
+        await expect(shell).toHaveAttribute("data-phase", expectedPhase);
+        await expect(other).toHaveAttribute("aria-pressed", "true");
+        await expect(confirm).toBeEnabled();
+        await other.click();
+        await expect(other).toHaveAttribute("aria-pressed", "false");
+        await expect(confirm).toBeDisabled();
+        await other.click();
+        await confirm.click();
         await expect(shell).toHaveAttribute("data-phase", `night-${role}-result`);
+        const result = page.getByRole("status", { name: `${label} result`, exact: true });
+        await expect(result).toContainText(`#${otherSeat} · Player ${otherSeat}`);
+        await expect(result).toContainText(
+          role === "don"
+            ? `Read back #${otherSeat}, then show the result.`
+            : `Read back #${otherSeat}. Red — thumb up.`,
+        );
         await expect(owner).toHaveCSS("opacity", "0.48");
         await expect(owner).toHaveCSS("filter", "grayscale(0.9)");
         if (mode === "check") await screenshot(`${renderer}-${role}-${mode}-result`);

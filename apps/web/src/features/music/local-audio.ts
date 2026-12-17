@@ -89,6 +89,11 @@ export class LocalAudio {
     this.beginFade(0, duration);
   }
 
+  pause(): void {
+    this.stop(null);
+    this.syncTime();
+  }
+
   seek(seconds: number): void {
     const { duration } = this.state;
     if (duration <= 0 || this.audio.seekable.length === 0 || !Number.isFinite(seconds)) return;
@@ -138,8 +143,7 @@ export class LocalAudio {
     // A pause task can also come from loading a different source or from the
     // track reaching its end; only a real pause of the current track stops it.
     if (this.audio.paused && !this.audio.ended && this.state.status === "playing") {
-      this.stop(null);
-      this.syncTime();
+      this.pause();
     }
   };
 

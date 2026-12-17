@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import { useLayoutEffect, useRef, type Ref } from "react";
 import { countVotes } from "@mafia/game-domain";
 import type { GameState } from "@mafia/game-domain";
 import { Hand } from "lucide-react";
@@ -13,14 +13,12 @@ import { LiquidCardGlass } from "../theme/LiquidCardGlass.js";
 
 export interface GameUtilityPanelsProps {
   readonly game: GameState | null;
-  readonly timerTarget?: HTMLDivElement | null;
   readonly phaseControlsTargetRef?: Ref<HTMLDivElement>;
   readonly onSelectVotingCandidate?: (seat: number) => void;
 }
 
 export const GameUtilityPanels = ({
   game,
-  timerTarget,
   phaseControlsTargetRef,
   onSelectVotingCandidate,
 }: GameUtilityPanelsProps) => {
@@ -29,6 +27,25 @@ export const GameUtilityPanels = ({
   const displayName = usePlayerDisplayName();
   const nominationTotals = game === null ? {} : countVotes(game);
   const currentCandidate = game?.phase === "voting" ? game.ballot?.selectedCandidateSeat : null;
+  const selectedRow = useRef<HTMLLIElement>(null);
+  useLayoutEffect(() => {
+    const row = selectedRow.current;
+    const list = row?.parentElement;
+    if (!row || !list) return;
+    // Keep the highlighted nominee in view without scrolling the clock or table.
+    const reveal = () => {
+      const bounds = list.getBoundingClientRect();
+      const item = row.getBoundingClientRect();
+      if (item.top < bounds.top) list.scrollTop -= Math.ceil(bounds.top - item.top);
+      else if (item.bottom > bounds.bottom)
+        list.scrollTop += Math.ceil(item.bottom - bounds.bottom);
+    };
+    reveal();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [currentCandidate]);
   const daytime =
     game !== null &&
     ([
@@ -62,7 +79,7 @@ export const GameUtilityPanels = ({
   return (
     <>
       <div className="utility-panel-section" data-panel="timer">
-        <TimerControls tableTarget={timerTarget} />
+        <TimerControls />
         <div ref={phaseControlsTargetRef} className="table-advance timer-advance" />
       </div>
       {showVotingOrder ? (
@@ -83,6 +100,7 @@ export const GameUtilityPanels = ({
                   return (
                     <li
                       key={candidateSeat}
+                      ref={current ? selectedRow : undefined}
                       data-player-glass="nomination"
                       className={current ? "is-voting-highlight" : undefined}
                       aria-current={current ? "step" : undefined}

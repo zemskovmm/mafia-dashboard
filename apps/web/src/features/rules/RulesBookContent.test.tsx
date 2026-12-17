@@ -16,6 +16,50 @@ afterEach(() => {
 });
 
 describe("shared reader presentation readiness", () => {
+  it("reveals only the requested guide sentence without changing ordinary references", async () => {
+    preparation.ready = true;
+    preparation.prepare.mockResolvedValue(undefined);
+    const bounds = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.matches(".rs-body")) return new DOMRect(0, 0, 300, 240);
+      if (this.matches("mark")) return new DOMRect(0, 480, 200, 80);
+      return bounds.call(this);
+    });
+    const view = (fancy: boolean, sentence?: number) => (
+      <FancyFeaturesContext.Provider value={fancy}>
+        <RulesBookContent
+          open
+          locale="en"
+          rule={sentence === undefined ? "6.2.1" : undefined}
+          passage={sentence === undefined ? undefined : { chapter: "ties", item: 2, sentence }}
+          onClose={vi.fn()}
+        />
+      </FancyFeaturesContext.Provider>
+    );
+    const { rerender } = render(view(false, 1));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.querySelector(".rs-spread mark")).toHaveTextContent(
+      /^A repeated five-way tie on round zero proceeds to night\.$/,
+    );
+    expect(dialog).toHaveAccessibleDescription(
+      "A repeated five-way tie on round zero proceeds to night.",
+    );
+    const body = dialog.querySelector<HTMLElement>('[data-reading-key="ties"]')!;
+    await waitFor(() => expect(body.scrollTop).toBeGreaterThan(0));
+    rerender(view(true, 0));
+    expect(dialog).toHaveAttribute("data-presentation", "enhanced");
+    expect(dialog.querySelectorAll("mark")).toHaveLength(1);
+    expect(dialog.querySelector("mark")).toHaveTextContent(
+      /^With nine active and three repeatedly tied, a lift needs completed game night three AND two actual Sheriff checks\.$/,
+    );
+    rerender(view(false));
+    expect(dialog.querySelector('[data-reading-key="rule-6.2.1"]')).toBeVisible();
+    expect(dialog.querySelector("mark")).toBeNull();
+    expect(dialog).not.toHaveAttribute("aria-describedby");
+  });
+
   it("opens both entrances flat without optional work and preserves the dialog/reference/form through a late readiness change", async () => {
     let resolve!: () => void;
     preparation.prepare.mockReturnValue(

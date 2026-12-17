@@ -3,49 +3,6 @@
   isolation: isolate;
 }
 
-.table-timer-target:not(:empty):not([hidden]) {
-  position: fixed;
-  z-index: 81;
-  top: calc(var(--layout-content-top) + var(--layout-gutter));
-  right: min(
-    calc(var(--layout-right) + var(--music-rail-width) + 2 * var(--layout-gutter)),
-    calc(100% - var(--layout-left) - var(--layout-gutter) - 72px)
-  );
-  display: grid;
-  width: clamp(72px, 8vw, 104px);
-  aspect-ratio: 1;
-}
-.table-timer-target .timer-display.timer-feedback-button {
-  min-height: 0;
-  padding: 4px;
-  background: var(--surface-strong);
-  border-color: var(--theme-base);
-}
-.table-timer-target .timer-display strong {
-  font-size: clamp(2rem, 3.5vw, 3rem);
-}
-.table-timer-target .timer-display span {
-  font-size: 0.65rem;
-}
-
-/* On short tables the upper-right seat reaches into the corner. Keep the
-   digits inside the outer strip, including when that seat is speaking. */
-@media (min-aspect-ratio: 7/5), (min-width: 540px) and (max-width: 760px) {
-  .table-timer-target:not(:empty):not([hidden]) {
-    width: clamp(
-      48px,
-      calc((100vw - var(--music-rail-width)) * 0.09 - var(--layout-gutter)),
-      104px
-    );
-  }
-  .table-timer-target .timer-display strong {
-    font-size: clamp(1.7rem, calc((100vw - var(--music-rail-width)) * 0.04), 3rem);
-  }
-  .table-timer-target .timer-display > span:not(.activation-glass-sweep) {
-    display: none;
-  }
-}
-
 .timer-feedback-button > :not(.activation-glass-sweep) {
   position: relative;
   z-index: 1;

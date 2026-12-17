@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { Pause, Play, SkipBack, SkipForward } from "lucide-react";
 import { useMessages } from "../../i18n/I18nProvider.js";
 import { localMusicMessages } from "../../i18n/messages/local-music.js";
+import { musicMessages } from "../../i18n/messages/music.js";
 import { LocalAudio, idleLocalPlayback } from "./local-audio.js";
 import {
   appendLocalTracks,
@@ -15,8 +17,7 @@ import { LiveMusicControls } from "./LiveMusicControls.js";
 interface LocalMusicPlayerProps {
   readonly libraryKey: string;
   readonly deck?: FileDeck;
-  readonly expanded?: boolean;
-  readonly onExpandedChange?: (expanded: boolean) => void;
+  readonly expanded: boolean;
 }
 
 type StorageError =
@@ -30,19 +31,16 @@ export const LocalMusicPlayer = ({
   libraryKey,
   deck = "local",
   expanded,
-  onExpandedChange,
 }: LocalMusicPlayerProps) => {
   const { t } = useMessages(localMusicMessages);
+  const { t: label } = useMessages(musicMessages);
   const title = t(deck === "local" ? "Local music" : "iPad files");
-  const playlistId = useId();
   const mediaRef = useRef<HTMLAudioElement>(null);
   const pickerRef = useRef<HTMLInputElement>(null);
   const storageRef = useRef<(operation: LibraryOperation, error: StorageError) => void>(null);
   const audioRef = useRef<LocalAudio>(null);
   const [tracks, setTracks] = useState<readonly LocalTrack[]>([]);
   const [playback, setPlayback] = useState(idleLocalPlayback);
-  const [localExpanded, setLocalExpanded] = useState(false);
-  const playlistOpen = expanded ?? localExpanded;
   const [busy, setBusy] = useState(true);
   const [hasPlaylist, setHasPlaylist] = useState(false);
   const [storageError, setStorageError] = useState<StorageError | null>(null);
@@ -105,6 +103,10 @@ export const LocalMusicPlayer = ({
     );
   };
   const current = playback.track;
+  const index = tracks.findIndex((track) => track.id === current?.id);
+  const previous = tracks[index - 1];
+  const next = index < 0 ? undefined : tracks[index + 1];
+  const paused = playback.status === "paused";
   const seek = useCallback(
     (seconds: number) => {
       const audio = audioRef.current;
@@ -130,20 +132,42 @@ export const LocalMusicPlayer = ({
             {current.file.name}
           </p>
         )}
-        <button
-          type="button"
-          aria-label={t(deck === "local" ? "Local music playlist" : "iPad files playlist")}
-          aria-expanded={playlistOpen}
-          aria-controls={playlistId}
-          onClick={() => (onExpandedChange ?? setLocalExpanded)(!playlistOpen)}
-        >
-          {t("Playlist")}
-        </button>
+        {hasPlaylist && !expanded && current === null && <p>{t("No local tracks yet.")}</p>}
+        <div className="local-music-transport">
+          <button
+            type="button"
+            aria-label={label("previous")}
+            disabled={!previous}
+            onClick={() => previous && audioRef.current?.play(previous)}
+          >
+            <SkipBack aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="local-music-play"
+            aria-label={label(paused ? "play" : "pause")}
+            disabled={!current}
+            onClick={() => {
+              if (!paused) audioRef.current?.pause();
+              else if (current) audioRef.current?.play(current);
+            }}
+          >
+            {paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+          </button>
+          <button
+            type="button"
+            aria-label={label("next")}
+            disabled={!next}
+            onClick={() => next && audioRef.current?.play(next)}
+          >
+            <SkipForward aria-hidden="true" />
+          </button>
+        </div>
         {storageError !== null && <p role="alert">{t(storageError)}</p>}
         {playbackError !== null && <p role="alert">{playbackError}</p>}
       </header>
-      <div id={playlistId} className="local-music-playlist" hidden={!playlistOpen}>
-        {playlistOpen && (
+      <div className="local-music-playlist" hidden={!expanded}>
+        {expanded && (
           <>
             {busy && !hasPlaylist && <p role="status">{t("Loading local playlist…")}</p>}
             {hasPlaylist && tracks.length === 0 && <p>{t("No local tracks yet.")}</p>}

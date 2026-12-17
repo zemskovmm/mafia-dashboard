@@ -4,10 +4,8 @@ import { test } from "node:test";
 import { readFile } from "node:fs/promises";
 import { tsImport } from "tsx/esm/api";
 
-const { checkpoint, collectiveBallotFixture, currentSetupState } = await tsImport(
-  "./verify-federation-ui.mjs",
-  import.meta.url,
-);
+const { checkpoint, collectiveBallotFixture, currentSetupState, expectedBallotAction } =
+  await tsImport("./verify-federation-ui.mjs", import.meta.url);
 const domain = await tsImport("../packages/game-domain/src/index.ts", import.meta.url);
 const { isCurrentGameSessionState } = await tsImport(
   "../apps/web/src/session-outbox.ts",
@@ -74,6 +72,39 @@ test("collective fixture reaches an admitted untouched count through the actual 
   assert.equal(
     domain.hashGameState(domain.replayGameLog(state.initialGame, state.events, id).game),
     domain.hashGameState(decision),
+  );
+});
+
+test("the live ballot verifier expects one action, including decisive partials and corrections", () => {
+  let game = opening();
+  while (game.phase !== "day") game = domain.advanceOpeningPhase(game);
+  game = domain.nominate(game, game.turnOrder[0], 4);
+  game = domain.completeCurrentTurn(game);
+  game = domain.nominate(game, game.turnOrder[game.currentTurnIndex], 5);
+  while (game.phase === "day") game = domain.completeCurrentTurn(game);
+  const record = (voterSeat, candidateSeat) => {
+    game = domain.applyGameEvent(game, {
+      type: "vote.recorded",
+      payload: { voterSeat, candidateSeat },
+    });
+  };
+  for (let seat = 1; seat <= 5; seat++) record(seat, 4);
+  assert.equal(expectedBallotAction(game), "Next candidate", "a tie remains possible");
+  record(6, 4);
+  assert.equal(expectedBallotAction(game), "Finish voting");
+  record(6, null);
+  assert.equal(expectedBallotAction(game), "Next candidate");
+  game = domain.applyGameEvent(game, {
+    type: "voting.candidate-selected",
+    payload: { candidateSeat: 5 },
+  });
+  assert.equal(game.phase, "voting");
+  assert.equal(expectedBallotAction(game), "Finish voting");
+  record(10, null);
+  assert.equal(
+    expectedBallotAction(game),
+    null,
+    "no next or disabled Finish on the last candidate",
   );
 });
 
@@ -150,6 +181,24 @@ test("focused Best Move mode uses the strict shared runner and rejects conflicti
     /if \(bestMoveOnly\) \{[\s\S]*?runBestMoveScenarios\([\s\S]*?api: federationApi/,
   );
   assert.match(runner, /assertNoPageErrors\(\);[\s\S]*?Best Move integrated verification: PASS/);
+});
+
+test("live journeys check the sidebar pair and wait for automatic Best Move entry", async () => {
+  const [runner, focused, glow] = await Promise.all(
+    ["verify-federation-ui", "verify-best-move-ui", "verify-night-check-glow"].map((name) =>
+      readFile(new URL(`./${name}.mjs`, import.meta.url), "utf8"),
+    ),
+  );
+  assert.match(runner, /\.live-side-panel \.timer-advance/);
+  assert.match(runner, /\.phase-action-row/);
+  assert.match(runner, /checkAction\("Skip Best Move", "Record Best Move"\)/);
+  assert.doesNotMatch(runner, /name: "Record Best Move"[^\n]*\.click\(\)/);
+  assert.match(focused, /checkAction\(w.skip, w.record\)/);
+  assert.doesNotMatch(focused, /button\(w.record\)\.click\(\)/);
+  assert.match(
+    glow,
+    /await other\.click\(\);[\s\S]*?await confirm\.click\(\);[\s\S]*?night-\$\{role\}-result/,
+  );
 });
 
 test("focused Best Move matrix cannot pass empty, missing, duplicate or mislabeled outcomes", async () => {
@@ -285,5 +334,6 @@ test("federation gameplay scenarios route penalties through real player input, n
   assert.match(source, /I reviewed the external recording[\s\S]*?toBeChecked/);
   assert.match(source, /rule-only-removal-\$\{locale\}/);
   assert.match(source, /post-result-victim-shooter-swipe-save-reload-replay/);
-  assert.match(source, /assert\.equal\(row\.scenarios\.length, 12 \+ 3 \+ 6\)/);
+  assert.match(source, /assert\.equal\(row\.scenarios\.length, 22\)/);
+  assert.match(source, /assert\.equal\(new Set\(scenarioNames\)\.size, row\.scenarios\.length/);
 });

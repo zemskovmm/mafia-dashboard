@@ -1,0 +1,45 @@
+.night-status {
+  display: grid;
+  place-items: center;
+  gap: 12px;
+  width: min(232px, 100%);
+  color: #f8f6f1;
+  line-height: 1.28;
+  text-shadow: 0 2px 6px #0006;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.night-status strong {
+  font-size: 29px;
+  line-height: 1.13;
+  letter-spacing: -0.025em;
+}
+
+.night-status small {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #cad6d2;
+  font-size: 15px;
+}
+
+.night-status small svg {
+  flex: none;
+  width: 21px;
+  color: #f2d191;
+}
+
+/* Standalone boards still use the table advance slot, not the sidebar. */
+.round-table .phase-action-row > .table-advance-secondary {
+  grid-row: auto;
+}
+
+@container (max-height: 700px) {
+  .table-center .night-status {
+    gap: 6px;
+  }
+  .table-center .night-status strong {
+    font-size: 23px;
+  }
+}

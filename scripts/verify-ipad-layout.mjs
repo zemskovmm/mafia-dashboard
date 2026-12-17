@@ -1,5 +1,6 @@
 /* global document, getComputedStyle, matchMedia */
 import assert from "node:assert/strict";
+import { expect } from "@playwright/test";
 import { enterManageSection } from "./workspace-menu-paths.mjs";
 import { mkdir } from "node:fs/promises";
 import { assertBalancedCardPlacement, assertCardSizes } from "./ui-presentation-contracts.mjs";
@@ -144,8 +145,10 @@ export async function verifyIpadLayout(
       .click();
   }
   await page.getByRole("button", { name: "Begin Mafia planning stage" }).click();
-  await page.getByRole("button", { name: "Mafia asleep", exact: true }).click();
-  await page.getByRole("button", { name: "Begin round zero", exact: true }).click();
+  const advance = page.locator(".live-side-panel .timer-advance");
+  await advance.getByRole("button", { name: "Mafia asleep", exact: true }).click();
+  await advance.getByRole("button", { name: "Begin round zero", exact: true }).click();
+  await expect(page.locator(".table-center .day-center-stack")).toBeVisible();
   for (const viewport of [
     { width: 1376, height: 900 },
     { width: 1376, height: 1032 },
@@ -195,8 +198,16 @@ export async function verifyIpadLayout(
       })),
     );
   const beforeVotes = await anchors();
+  const action = advance.locator("button");
+  await expect(action).toHaveText(["Next candidate"]);
+  const slot = await action.boundingBox();
   for (let seat = 1; seat <= 10; seat += 1) {
     await page.locator(`.seat-anchor[data-seat="${seat}"] .player-seat`).click();
+    if (seat === 5 || seat === 6 || seat === 10) {
+      await expect(action).toHaveText([seat === 5 ? "Next candidate" : "Finish voting"]);
+      await expect(action).toBeEnabled();
+      assert.deepEqual(await action.boundingBox(), slot, "Voting keeps a single fixed action");
+    }
   }
   await page.waitForFunction(
     () => document.querySelectorAll(".player-seat.is-current").length === 10,
@@ -228,15 +239,21 @@ export async function verifyIpadLayout(
       );
       const bounds = await identity.evaluate((element) => {
         const group = element.parentElement.getBoundingClientRect();
-        const advance = document.querySelector(".table-advance").getBoundingClientRect();
+        const advance = document
+          .querySelector(".live-side-panel .timer-advance button")
+          .getBoundingClientRect();
         return {
-          bottom: group.bottom,
-          advanceTop: advance.top,
+          group: group.toJSON(),
+          advance: advance.toJSON(),
           overflow: element.scrollWidth > element.clientWidth,
         };
       });
       assert.ok(
-        bounds.bottom + 6 <= bounds.advanceTop && !bounds.overflow,
+        !bounds.overflow &&
+          (bounds.group.right + 6 <= bounds.advance.left ||
+            bounds.group.left >= bounds.advance.right + 6 ||
+            bounds.group.bottom + 6 <= bounds.advance.top ||
+            bounds.group.top >= bounds.advance.bottom + 6),
         `Voting text overlaps controls at ${viewport.width}: ${JSON.stringify(bounds)}`,
       );
       await checkTable(
@@ -244,9 +261,18 @@ export async function verifyIpadLayout(
       );
     }
     if (nickname === longNickname) {
+      const order = page.locator(".live-side-panel").getByRole("region", { name: "Voting order" });
+      await expect(order.getByRole("button")).toHaveCount(2);
+      // In portrait, the controls are below the table. Separate scrolling to
+      // the nominee from any layout shift caused by changing the candidate.
+      const nominee = order.getByRole("button").last();
+      await nominee.scrollIntoViewIfNeeded();
       const beforeCandidate = await anchors();
-      await page.getByRole("button", { name: "Next candidate", exact: true }).click();
+      await nominee.click();
+      await expect(action).toHaveText(["Finish voting"]);
+      await expect(nominee).toHaveAttribute("aria-pressed", "true");
       assert.deepEqual(await anchors(), beforeCandidate, "Candidate changes must not move anchors");
+      await page.locator(".game-header").scrollIntoViewIfNeeded();
     }
   }
 
