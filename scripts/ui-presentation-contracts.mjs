@@ -152,12 +152,18 @@ export function assertPlayerLighting(evidence) {
   if (evidence.active && evidence.opacity > 0.99 && evidence.visibility === "visible") {
     if (
       evidence.effective === "legacy" &&
-      (evidence.reducedMotion || evidence.animation !== "none") &&
+      (evidence.reducedMotion || evidence.pulse === false || evidence.animation !== "none") &&
       evidence.shadow !== "none" &&
       !["none", "normal"].includes(evidence.content)
     )
       return;
-    if (evidence.effective === "vgpu" && evidence.ready === "true" && evidence.canvasOpacity > 0.99)
+    const cachedPulse =
+      evidence.quality === "balanced" && evidence.pulse && !evidence.reducedMotion;
+    if (
+      evidence.effective === "vgpu" &&
+      evidence.ready === "true" &&
+      evidence.canvasOpacity > (cachedPulse ? 0.09 : 0.99)
+    )
       return;
   }
   throw new Error(`Player lighting unavailable: ${JSON.stringify(evidence)}`);

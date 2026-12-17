@@ -73,3 +73,55 @@
   padding: 8px 16px;
   font: inherit;
 }
+
+/* Balanced moves only the opacity of a pre-rendered player light. */
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell[data-quality="balanced"][data-lighting-renderer="vgpu"][data-player-pulse="enabled"]:not(
+      [data-player-pulse-strength="0"]
+    )
+    .vgpu-player-lighting[data-vgpu-ready="true"] {
+    animation: cached-player-pulse var(--player-pulse-period) ease-in-out infinite;
+  }
+}
+@keyframes cached-player-pulse {
+  50% {
+    opacity: var(--player-pulse-low);
+  }
+}
+
+/* Keep static role colors and borders, but never start a replacement CSS
+   animation when a switch or the power preset turned off a GPU effect. */
+.app-shell[data-table-light="off"] .round-table::before,
+.app-shell[data-flames="off"] .player-seat.is-mafia-shooter::after,
+.app-shell[data-player-glow="off"]
+  :is(.is-sheriff-highlight, .is-goodbye-highlight, .is-voting-highlight)::after {
+  content: none !important;
+}
+.app-shell[data-player-glow="off"] .mafia-night-light::before {
+  background: none;
+  box-shadow: inset 0 0 0 1px rgb(255 118 96 / 85%);
+}
+.app-shell[data-player-glow="off"]
+  :is(.player-seat, .nomination-panel li):is(
+    .is-current,
+    .is-sheriff-highlight,
+    .is-goodbye-highlight,
+    .is-mafia-shooter,
+    .is-voting-highlight,
+    .is-availability-selected
+  ) {
+  box-shadow: 0 9px 25px rgb(0 0 0 / 40%) !important;
+}
+.app-shell:is([data-player-pulse="disabled"], [data-player-pulse-strength="0"]) {
+  .active-player-lighting::before,
+  :is(
+    .is-current,
+    .is-sheriff-highlight,
+    .is-goodbye-highlight,
+    .is-mafia-shooter,
+    .is-voting-highlight
+  ),
+  :is(.is-sheriff-highlight, .is-goodbye-highlight, .is-voting-highlight)::after {
+    animation: none !important;
+  }
+}

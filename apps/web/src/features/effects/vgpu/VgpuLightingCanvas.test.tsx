@@ -102,7 +102,6 @@ describe("V-GPU lighting canvases", () => {
       kind: "player",
       primary: [1, 0.74, 0.3],
       secondary: [1, 0.9, 0.64],
-      fire: false,
     });
   });
 
@@ -124,7 +123,6 @@ describe("V-GPU lighting canvases", () => {
       kind: "player",
       primary: colour,
       secondary: colour,
-      fire: kind === "mafia",
     });
   });
 
@@ -155,7 +153,7 @@ describe("V-GPU lighting canvases", () => {
     );
     expect(env.register).toHaveBeenCalledWith(
       container.querySelector("canvas"),
-      expect.objectContaining({ kind: "player", fire: true }),
+      expect.objectContaining({ kind: "player", primary: [1, 0.19, 0.15] }),
     );
   });
 

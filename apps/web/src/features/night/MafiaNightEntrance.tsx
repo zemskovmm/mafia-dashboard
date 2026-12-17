@@ -7,7 +7,7 @@ import {
   type FireRect,
   type FireSurface,
 } from "../clubs/club-fire-renderer.js";
-import { useFancyFeatures } from "../effects/FancyFeaturesContext.js";
+import { useVisualEffect } from "../effects/GraphicsProvider.js";
 import { PlayerCardStyleContext } from "../theme/PlayerCardStyleContext.js";
 import { captureOutgoingCard } from "./outgoing-night-card.js";
 
@@ -237,7 +237,7 @@ export function MafiaNightEntrance(props: EntranceProps) {
   return (
     <NightSweep
       {...props}
-      enabled={useFancyFeatures()}
+      enabled={useVisualEffect("ignition")}
       style={style}
       id={`mafia-night-${useId()}`}
     />

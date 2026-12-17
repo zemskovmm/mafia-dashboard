@@ -1050,7 +1050,7 @@ export async function verifySharedPlayerGlass({ browser, config, url, evidence, 
         for (const mode of ["legacy", "vgpu"]) {
           if (mode === "vgpu") {
             await openControls(page);
-            await page.getByRole("button", { name: "Enable Raytracing", exact: true }).click();
+            await page.getByRole("combobox", { name: "Graphics quality" }).selectOption("balanced");
             await page.getByRole("button", { name: "Close developer menu", exact: true }).click();
             await settle(page);
           }

@@ -1,3 +1,4 @@
+import { useGraphics } from "../effects/GraphicsProvider.js";
 import type { CSSProperties, HTMLAttributes, ReactNode } from "react";
 
 export type GlassSurfaceTag = "article" | "aside" | "div" | "header" | "main" | "nav" | "section";
@@ -23,6 +24,8 @@ export const GlassSurface = ({
   children,
   ...htmlProps
 }: GlassSurfaceProps) => {
+  const { settings } = useGraphics();
+  const highlight = specular && settings.shimmer && settings.quality !== "saver";
   const finiteRadius = Number.isFinite(radius) ? radius : GLASS_SURFACE_RADIUS_BOUNDS.min;
   const safeRadius = Math.min(
     GLASS_SURFACE_RADIUS_BOUNDS.max,
@@ -36,7 +39,7 @@ export const GlassSurface = ({
   return (
     <Tag
       {...htmlProps}
-      className={joinClasses("glass-surface", specular ? "is-specular" : undefined, className)}
+      className={joinClasses("glass-surface", highlight ? "is-specular" : undefined, className)}
       style={glassStyle}
     >
       {children}

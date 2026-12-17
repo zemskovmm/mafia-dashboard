@@ -1422,6 +1422,7 @@ const otherPreferences = {
     overlap: 75,
   }),
   "mafia-dashboard.lighting-renderer.v1": "legacy",
+  "mafia-dashboard.graphics.v1": JSON.stringify({ quality: "balanced" }),
   "mafia-dashboard.player-pulse.v1": JSON.stringify({ enabled: true, speed: 1.5, strength: 0.12 }),
 };
 const fancyLabels = {

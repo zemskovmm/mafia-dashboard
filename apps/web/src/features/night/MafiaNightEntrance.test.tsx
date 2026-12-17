@@ -11,6 +11,8 @@ import {
   type GameState,
 } from "@mafia/game-domain";
 import { afterEach, expect, it, vi } from "vitest";
+import { GraphicsProvider } from "../effects/GraphicsProvider.js";
+import { GRAPHICS_KEY } from "../effects/graphics-settings.js";
 import { GameScreen } from "../game/GameScreen.js";
 import type { FireSurface } from "../clubs/club-fire-renderer.js";
 import type * as FireRenderer from "../clubs/club-fire-renderer.js";
@@ -22,11 +24,12 @@ vi.mock("../clubs/club-fire-renderer.js", async (load) => ({
 }));
 
 afterEach(() => {
+  localStorage.removeItem(GRAPHICS_KEY);
   vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
-it("a live night starts slowly, sweeps quickly across the card, and settles at 750 ms", () => {
+function renderDay() {
   vi.useFakeTimers();
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
     new DOMRect(0, 0, 100, 140),
@@ -40,18 +43,33 @@ it("a live night starts slowly, sweeps quickly across the card, and settles at 7
   let game = createGame(completeRoleDraw(setup));
   while (game.phase !== "day") game = advanceOpeningPhase(game);
   const screen = (state: GameState, entry?: string) => (
-    <GameScreen
-      game={state}
-      hostName="Host"
-      mafiaNightEntryId={entry}
-      privacyHidden
-      onEvent={() => {}}
-      onGameChange={() => {}}
-    />
+    <GraphicsProvider>
+      <GameScreen
+        game={state}
+        hostName="Host"
+        mafiaNightEntryId={entry}
+        privacyHidden
+        onEvent={() => {}}
+        onGameChange={() => {}}
+      />
+    </GraphicsProvider>
   );
   const { container, rerender } = render(screen(game));
+  return { container, begin: () => rerender(screen(beginNight(game), "fresh")) };
+}
+
+it("can skip live ignition without losing the settled flames or shooter cues", () => {
+  localStorage.setItem(GRAPHICS_KEY, JSON.stringify({ ignition: false }));
+  const { container, begin } = renderDay();
+  begin();
+  expect(container.querySelector(".mafia-night-burn, .mafia-night-masks")).toBeNull();
+  expect(container.querySelectorAll("button.is-mafia-shooter .mafia-flame-loop")).toHaveLength(3);
+});
+
+it("a live night starts slowly, sweeps quickly across the card, and settles at 750 ms", () => {
+  const { container, begin } = renderDay();
   expect(container.querySelector(".mafia-night-burn")).toBeNull();
-  rerender(screen(beginNight(game), "fresh"));
+  begin();
   const buttons = [...container.querySelectorAll<HTMLElement>("button.is-mafia-shooter")];
   expect(buttons).toHaveLength(3);
   for (const button of buttons) {
@@ -64,7 +82,8 @@ it("a live night starts slowly, sweeps quickly across the card, and settles at 7
     expect(before.querySelector(".player-role-icon")).not.toBeNull();
     expect(before.querySelector(".player-role-icon[aria-label]")).toBeNull();
     expect(before.querySelector(".vgpu-player-lighting")).toBeNull();
-    expect(button.querySelector(".mafia-night-light .vgpu-player-lighting")).not.toBeNull();
+    expect(button.querySelector(".mafia-night-light .mafia-flame-loop")).not.toBeNull();
+    expect(button.querySelector(".mafia-night-light canvas")).toBeNull();
     expect(button.style.mask).not.toBe("");
   }
   const positionAfter = (ms: number) => {

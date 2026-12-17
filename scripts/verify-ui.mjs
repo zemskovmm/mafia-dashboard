@@ -166,6 +166,9 @@ const assertSupportedPlayerLighting = async (card, label) => {
         layer === null ? getComputedStyle(element) : getComputedStyle(layer, "::before");
       return {
         effective: shell.getAttribute("data-lighting-renderer"),
+        quality: shell.dataset.quality,
+        pulse:
+          shell.dataset.playerPulse === "enabled" && Number(shell.dataset.playerPulseStrength) > 0,
         active:
           layer === null
             ? element.matches(
@@ -287,6 +290,8 @@ const assertRolePresentation = async (page, { masked, roleLighting, phase }) => 
       counts: shell.querySelector(".team-counts")?.getAttribute("aria-label"),
       roleCards: roleCards.length,
       shootingLights: shell.querySelectorAll(".mafia-night-light").length,
+      flames: shell.querySelectorAll(".mafia-night-light .mafia-flame-loop").length,
+      wantsFlames: shell.closest(".app-shell")?.getAttribute("data-flames") === "on",
       litShooters: roleCards.filter((card) => {
         const light = card.querySelector(":scope > .mafia-night-light");
         if (!light || !card.matches(".status-active.is-mafia-shooter")) return false;
@@ -311,7 +316,8 @@ const assertRolePresentation = async (page, { masked, roleLighting, phase }) => 
     phase === "night-mafia"
       ? evidence.litShooters === evidence.roleCards &&
         evidence.shootingLights === evidence.roleCards &&
-        evidence.visibleRoleCanvases === (evidence.renderer === "vgpu" ? evidence.roleCards : 0)
+        evidence.visibleRoleCanvases === 0 &&
+        evidence.flames === (evidence.wantsFlames ? evidence.roleCards : 0)
       : evidence.renderer === "vgpu"
         ? evidence.visibleRoleCanvases > 0
         : evidence.roleCss;
@@ -2353,7 +2359,7 @@ try {
         (await page.locator(".app-shell").getAttribute("data-lighting-renderer-requested")) !==
         "vgpu"
       ) {
-        await page.getByRole("button", { name: "Enable Raytracing" }).click();
+        await page.getByRole("combobox", { name: "Graphics quality" }).selectOption("balanced");
       }
       await page.getByRole("button", { name: "Close developer menu" }).click();
       await page.waitForFunction(() => {
@@ -4921,15 +4927,9 @@ try {
       .getAttribute("data-lighting-renderer-requested");
     const wantsVgpu = value === "vgpu";
     if ((requestedRenderer === "vgpu") !== wantsVgpu) {
-      const raytracing = page.getByRole("button", {
-        name: wantsVgpu ? "Enable Raytracing" : "Disable Raytracing",
-      });
-      if (wantsVgpu) {
-        await raytracing.focus();
-        await page.keyboard.press("Space");
-      } else {
-        await raytracing.click();
-      }
+      const quality = page.getByRole("combobox", { name: "Graphics quality" });
+      await quality.focus();
+      await quality.selectOption(wantsVgpu ? "balanced" : "saver");
     }
     await page.getByRole("button", { name: "Close developer menu" }).click();
   };

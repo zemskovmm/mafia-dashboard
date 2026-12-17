@@ -101,23 +101,31 @@ const setupModule = () => {
 };
 
 describe("VgpuLightingRuntime", () => {
-  it("enables flames only for an explicitly marked player emitter", async () => {
+  it("does not run a loop for a stationary player after the last animated table leaves", async () => {
     const env = setupModule();
     const runtime = await createVgpuLightingRuntime(env.module, { onError: vi.fn() });
-    for (const fire of [true, false]) {
-      await runtime.register(document.createElement("canvas"), {
-        kind: "player",
-        primary: [1, 0, 0],
-        secondary: [1, 0, 0],
-        fire,
-      }).ready;
-    }
-    expect(env.effects[0]!.set).toHaveBeenLastCalledWith({
-      cfg: expect.objectContaining({ pulse: [1, 0.05, 1, 0] }),
+    runtime.setPlayerPulse({ enabled: false, speed: 1, strength: 0.1 });
+    await runtime.register(document.createElement("canvas"), {
+      kind: "player",
+      primary: [1, 0, 0],
+      secondary: [1, 0, 0],
+    }).ready;
+    expect(env.module.frameLoop).not.toHaveBeenCalled();
+    const table = runtime.register(document.createElement("canvas"), {
+      kind: "table",
+      cycle: "night",
     });
-    expect(env.effects[1]!.set).toHaveBeenLastCalledWith({
-      cfg: expect.objectContaining({ pulse: [1, 0.05, 0, 0] }),
-    });
+    await table.ready;
+    expect(env.module.frameLoop).toHaveBeenCalledOnce();
+    const passes = env.currentFrame.pass.mock.calls.length;
+    env.loop()?.(env.currentFrame);
+    expect(env.currentFrame.pass).toHaveBeenCalledTimes(passes + 1);
+    table.dispose();
+    expect(env.stop).toHaveBeenCalledOnce();
+    runtime.setPlayerPulse({ enabled: true, speed: 1, strength: 0.1 });
+    expect(env.module.frameLoop).toHaveBeenCalledTimes(2);
+    runtime.setPlayerPulse({ enabled: true, speed: 1, strength: 0 });
+    expect(env.stop).toHaveBeenCalledTimes(2);
     runtime.dispose();
   });
 

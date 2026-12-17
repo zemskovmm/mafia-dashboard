@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useLightingRenderer } from "../LightingRendererContext.js";
-import { useFancyFeatures } from "../FancyFeaturesContext.js";
+import { useGraphics, useVisualEffect } from "../GraphicsProvider.js";
 import type { PlayerLightingKind } from "../PlayerCardLighting.js";
 import { useVgpuLightingRuntime } from "./VgpuLightingProvider.js";
 import { lightingPadding, type VgpuLightingDescriptor } from "./VgpuLightingRuntime.js";
@@ -60,13 +60,12 @@ const LightingCanvas = ({
 
 export const VgpuPlayerLightingCanvas = ({
   kind,
-}: Readonly<{ kind: PlayerLightingKind | "mafia-flames" | null }>) => {
-  const fancyEnabled = useFancyFeatures();
+}: Readonly<{ kind: PlayerLightingKind | null }>) => {
+  const fancyEnabled = useVisualEffect("playerLight");
   const { requestedRenderer } = useLightingRenderer();
   const descriptor = useMemo<VgpuLightingDescriptor | null>(() => {
     if (kind === null) return null;
-    if (kind === "mafia-flames") return { kind, ...playerColours.mafia };
-    return { kind: "player", ...playerColours[kind], fire: kind === "mafia" };
+    return { kind: "player", ...playerColours[kind] };
   }, [kind]);
   if (!fancyEnabled || requestedRenderer !== "vgpu" || descriptor === null) return null;
   return (
@@ -77,6 +76,12 @@ export const VgpuPlayerLightingCanvas = ({
 // Retain only the public active-player light during its exit. Role lighting
 // still unmounts immediately, so privacy changes never wait for a fade.
 export const ActivePlayerLighting = ({ active }: Readonly<{ active: boolean }>) => {
+  const { settings } = useGraphics();
+  if (!settings.playerLight) return null;
+  return <ActivePlayerGlow active={active} />;
+};
+
+const ActivePlayerGlow = ({ active }: Readonly<{ active: boolean }>) => {
   const [retained, setRetained] = useState(active);
   useEffect(() => {
     if (active) {
@@ -109,7 +114,7 @@ export const ActivePlayerLighting = ({ active }: Readonly<{ active: boolean }>) 
 };
 
 export const VgpuTableLightingCanvas = () => {
-  const fancyEnabled = useFancyFeatures();
+  const fancyEnabled = useVisualEffect("tableLight");
   const { requestedRenderer } = useLightingRenderer();
   const canvasRef = useRef<HTMLSpanElement>(null);
   const [cycle, setCycle] = useState<"day" | "night">("day");

@@ -1732,6 +1732,9 @@ test("persistent public light supports reduced motion but rejects hidden, inacti
   );
   const gpu = { ...css, effective: "vgpu", ready: "true", canvasOpacity: 1 };
   assert.doesNotThrow(() => assertPlayerLighting(gpu));
+  assert.doesNotThrow(() => assertPlayerLighting({ ...css, animation: "none", pulse: false }));
+  const cached = { ...gpu, quality: "balanced", pulse: true, canvasOpacity: 0.6 };
+  assert.doesNotThrow(() => assertPlayerLighting(cached));
   for (const invalid of [
     { ...css, active: false },
     { ...css, opacity: 0 },
@@ -1740,6 +1743,8 @@ test("persistent public light supports reduced motion but rejects hidden, inacti
     { ...gpu, ready: "false" },
     { ...gpu, visibility: "hidden" },
     { ...gpu, canvasOpacity: 0 },
+    { ...cached, canvasOpacity: 0 },
+    { ...cached, pulse: false },
   ])
     assert.throws(() => assertPlayerLighting(invalid), /Player lighting/);
 });

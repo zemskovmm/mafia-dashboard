@@ -1,12 +1,12 @@
 import { useEffect, useRef } from "react";
 import { createFiniteGlassSweep } from "./finite-glass-sweep.js";
-import { useFancyFeatures } from "../effects/FancyFeaturesContext.js";
+import { useVisualEffect } from "../effects/GraphicsProvider.js";
 import "./LiquidCardGlass.css";
 import "./ActivationGlassSweep.css";
 
 /** Native click covers pointer and keyboard once, without authoring either. */
 export const ActivationGlassSweep = ({ disabled = false }: { readonly disabled?: boolean }) => {
-  const fancyEnabled = useFancyFeatures();
+  const fancyEnabled = useVisualEffect("shimmer");
   const surfaceRef = useRef<HTMLSpanElement>(null);
   const lightRef = useRef<HTMLSpanElement>(null);
   useEffect(() => {

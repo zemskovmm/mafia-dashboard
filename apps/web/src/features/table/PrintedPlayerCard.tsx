@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { useMessages } from "../../i18n/I18nProvider.js";
 import { gameMessages } from "../../i18n/messages/game.js";
 import { useFancyFeatures } from "../effects/FancyFeaturesContext.js";
+import { useGraphics } from "../effects/GraphicsProvider.js";
 import { playerExitMotion } from "../effects/player-exit-motion.js";
 import { playerDepartureTimeline } from "../effects/player-departure-timeline.js";
 import { synchronizeCardAnimations } from "../effects/synchronize-card-animations.js";
@@ -58,6 +59,7 @@ export const PrintedPlayerCard = ({
 }>) => {
   const { t } = useMessages(gameMessages);
   const fancy = useFancyFeatures();
+  const { settings: graphics } = useGraphics();
   const artwork = getCardArtwork(style, seat);
   const motionElement = useRef<HTMLSpanElement>(null);
   const outgoing = useRef<HTMLSpanElement>(null);
@@ -174,6 +176,7 @@ export const PrintedPlayerCard = ({
     const host = motionElement.current?.closest<HTMLElement>(".player-seat");
     if (
       !fancy ||
+      (turn.kind !== "exit" && !graphics.reveals) ||
       !settings.enabled ||
       document.hidden ||
       preference?.matches ||
@@ -229,7 +232,7 @@ export const PrintedPlayerCard = ({
     document.addEventListener("visibilitychange", interrupt);
     preference?.addEventListener?.("change", interrupt);
     return cleanup;
-  }, [turn, fancy, finishRequest]);
+  }, [turn, fancy, graphics.reveals, finishRequest]);
 
   // Never cache revealing markup. This guard applies on the very render that
   // hides/departs, including the outgoing face of an interrupted turn.

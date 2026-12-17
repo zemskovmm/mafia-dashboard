@@ -25,6 +25,7 @@ import { DEFAULT_PLAYER_EXIT_SETTINGS } from "../effects/player-exit-preferences
 import "./GameTable.css";
 import { PlayerCardCaption } from "./PlayerCardCaption.js";
 import { MafiaNightLight } from "../night/MafiaNightLight.js";
+import { MafiaFlames } from "../night/MafiaFlames.js";
 import {
   RoleDrawGlow,
   RoleDrawPresentation,
@@ -333,6 +334,9 @@ export const GameTable = ({
               {roleDraw?.dealt && !printedFaceDown ? <RoleDrawGlow /> : null}
               {animateActive ? (
                 <ActivePlayerLighting active={Boolean(activeEmphasis) && !exit} />
+              ) : null}
+              {!mafiaShooting && lightingKind === "mafia" && !completed && !exit ? (
+                <MafiaFlames />
               ) : null}
               {mafiaShooting && lightingKind === "mafia" && !completed && !exit ? (
                 <MafiaNightLight />

@@ -2960,6 +2960,34 @@ describe("club welcome", () => {
     },
   );
 
+  it.each([
+    ["balanced", false, true],
+    ["balanced", true, false],
+    ["saver", true, true],
+  ] as const)(
+    "respects %s quality, embers %s and entrance burn %s independently",
+    async (quality, clubFire, entryBurn) => {
+      api.getAuthSession.mockResolvedValue(authenticatedUser);
+      api.listClubs.mockResolvedValue([testClub]);
+      window.localStorage.setItem(
+        "mafia-dashboard.graphics.v1",
+        JSON.stringify({ quality, clubFire, entryBurn }),
+      );
+      render(<WelcomeApp />);
+      const button = await screen.findByRole("button", { name: /Mafia Malaga.*Málaga/i });
+      expect(Boolean(document.querySelector(".club-fire-canvas"))).toBe(
+        quality !== "saver" && clubFire,
+      );
+      fireEvent.click(button);
+      expect(Boolean(document.querySelector(".club-entry-effect"))).toBe(
+        quality !== "saver" && entryBurn,
+      );
+      await waitFor(() =>
+        expect(document.querySelector(".app-shell")).toHaveAttribute("data-fancy-features", "on"),
+      );
+    },
+  );
+
   it("enters directly when club entry effects are saved off without forcing focus", async () => {
     api.getAuthSession.mockResolvedValue(authenticatedUser);
     api.listClubs.mockResolvedValue([testClub]);
@@ -4043,7 +4071,7 @@ describe("developer menu", () => {
     expect(document.querySelector(".app-shell")).toHaveStyle("--glass-tint: 0.3");
   });
 
-  it("keeps player lighting enabled with a retired disabled setting while retaining Raytracing and pulse controls", async () => {
+  it("replaces Raytracing with device quality and retains independent effect and pulse choices", async () => {
     const user = userEvent.setup();
     window.localStorage.setItem("mafia-dashboard.player-lighting.v1", "disabled");
     render(<App />);
@@ -4053,25 +4081,24 @@ describe("developer menu", () => {
     expect(screen.queryByRole("button", { name: /player LEDs/i })).toBeNull();
     expect(document.querySelector(".app-shell")).not.toHaveAttribute("data-player-lighting");
 
-    const raytracing = screen.getByRole("button", { name: "Disable Raytracing" });
-    expect(raytracing).toHaveAttribute("aria-pressed", "true");
-    await user.click(raytracing);
-    expect(window.localStorage.getItem(LIGHTING_RENDERER_STORAGE_KEY)).toBe("legacy");
+    expect(screen.queryByRole("button", { name: /Raytracing/ })).toBeNull();
+    const quality = screen.getByRole("combobox", { name: "Graphics quality" });
+    expect(quality).toHaveValue("balanced");
+    await user.click(screen.getByText("Individual effects"));
+    const fire = screen.getByRole("button", { name: "Mafia flames" });
+    await user.click(fire);
+    await user.selectOptions(quality, "saver");
     expect(document.querySelector(".app-shell")).toHaveAttribute(
       "data-lighting-renderer",
       "legacy",
     );
-    expect(screen.getByRole("button", { name: "Enable Raytracing" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
+    expect(quality).toHaveValue("saver");
     expect(screen.getByRole("button", { name: "Disable player glow pulse" })).toBeDisabled();
 
-    const enableRaytracing = screen.getByRole("button", { name: "Enable Raytracing" });
-    enableRaytracing.focus();
-    expect(enableRaytracing).toHaveFocus();
-    await user.click(enableRaytracing);
-    expect(window.localStorage.getItem(LIGHTING_RENDERER_STORAGE_KEY)).toBe("vgpu");
+    await user.selectOptions(quality, "maximum");
+    expect(quality).toHaveFocus();
+    expect(fire).toHaveAttribute("aria-pressed", "false");
+    expect(document.querySelector(".app-shell")).toHaveAttribute("data-quality", "maximum");
     expect(document.querySelector(".app-shell")).toHaveAttribute(
       "data-lighting-renderer-requested",
       "vgpu",
@@ -4098,10 +4125,7 @@ describe("developer menu", () => {
     await userEvent.setup().click(screen.getByRole("button", { name: "Open developer menu" }));
     navigateMenu("Visual effects");
 
-    expect(screen.getByRole("button", { name: "Disable Raytracing" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(screen.getByRole("combobox", { name: "Graphics quality" })).toHaveValue("balanced");
     expect(document.querySelector(".app-shell")).toHaveAttribute(
       "data-lighting-renderer-requested",
       "vgpu",

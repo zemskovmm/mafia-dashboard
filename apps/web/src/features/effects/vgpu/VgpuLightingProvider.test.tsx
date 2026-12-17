@@ -197,6 +197,31 @@ describe("VgpuLightingProvider", () => {
     expect(screen.getByTestId("runtime")).toHaveTextContent("none");
   });
 
+  it("switches between cached and live light without recreating the GPU device", async () => {
+    const activeRuntime = runtime();
+    const props = {
+      enabled: true,
+      generation: 1,
+      createRuntime: vi.fn().mockResolvedValue(activeRuntime),
+      onReady: vi.fn(),
+      onFailure: vi.fn(),
+    };
+    const fixture = (cached: boolean) => (
+      <VgpuLightingProvider {...props} staticLighting={cached}>
+        <Probe />
+      </VgpuLightingProvider>
+    );
+    const { rerender } = render(fixture(true));
+    await waitFor(() => expect(activeRuntime.setReducedMotion).toHaveBeenLastCalledWith(true));
+    expect(activeRuntime.setPlayerPulse).toHaveBeenLastCalledWith(
+      expect.objectContaining({ enabled: false }),
+    );
+    rerender(fixture(false));
+    expect(activeRuntime.setReducedMotion).toHaveBeenLastCalledWith(false);
+    expect(activeRuntime.setPlayerPulse).toHaveBeenLastCalledWith(DEFAULT_PLAYER_PULSE);
+    expect(props.createRuntime).toHaveBeenCalledOnce();
+  });
+
   it("reports ready, tracks reduced motion, and disposes on disable", async () => {
     const activeRuntime = runtime();
     const createRuntime = vi.fn().mockResolvedValue(activeRuntime);

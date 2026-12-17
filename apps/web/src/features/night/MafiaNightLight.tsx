@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { useFancyFeatures } from "../effects/FancyFeaturesContext.js";
 import { useLightingRenderer } from "../effects/LightingRendererContext.js";
-import { VgpuPlayerLightingCanvas } from "../effects/vgpu/VgpuLightingCanvas.js";
+import { MafiaFlames } from "./MafiaFlames.js";
 import "./mafia-night-light.css";
 
 /** Both layers belong to the revealed face; only the rim follows the pulse setting. */
@@ -21,7 +21,7 @@ export function MafiaNightLight() {
         } as CSSProperties
       }
     >
-      <VgpuPlayerLightingCanvas kind="mafia-flames" />
+      <MafiaFlames />
     </span>
   );
 }

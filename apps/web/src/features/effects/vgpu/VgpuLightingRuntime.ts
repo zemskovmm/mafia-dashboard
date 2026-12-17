@@ -10,15 +10,14 @@ export type VgpuLightingModule = Pick<
 
 export type VgpuLightingDescriptor =
   | Readonly<{
-      kind: "player" | "mafia-flames";
+      kind: "player";
       primary: readonly [number, number, number];
       secondary: readonly [number, number, number];
-      fire?: boolean;
     }>
   | Readonly<{ kind: "table"; cycle: "day" | "night" }>;
 
-export const lightingPadding = { player: 96, table: 24, "mafia-flames": 0 } as const;
-const variants = { player: 0, day: 1, night: 2, "mafia-flames": 3 } as const;
+export const lightingPadding = { player: 96, table: 24 } as const;
+const variants = { player: 0, day: 1, night: 2 } as const;
 
 export interface VgpuLightingRegistration {
   readonly ready: Promise<void>;
@@ -74,12 +73,7 @@ const configFor = (entry: RuntimeEntry, time: number, pulse: PlayerPulseSettings
     primary: [...colours.primary, 1],
     secondary: [...colours.secondary, 1],
     geometry: [padding, cornerRadius, dpr, 0],
-    pulse: [
-      pulse.speed,
-      pulse.enabled ? pulse.strength : 0,
-      descriptor.kind === "player" && descriptor.fire ? 1 : 0,
-      0,
-    ],
+    pulse: [pulse.speed, pulse.enabled ? pulse.strength : 0, 0, 0],
   };
 };
 
@@ -113,7 +107,7 @@ class Runtime implements VgpuLightingRuntime {
           entry.cornerRadius = getComputedStyle(entry.emitter).borderTopLeftRadius;
         }
       }
-      if (this.#reducedMotion) this.#renderOnce();
+      this.#renderOnce();
     });
     void gpu.gpu.lost.then((info) => {
       if (!this.#disposed) this.#fail(new Error(`WebGPU device lost: ${info.message}`));
@@ -176,7 +170,7 @@ class Runtime implements VgpuLightingRuntime {
       if (!entry.active || this.#disposed) return;
       entry.ready = true;
       if (this.#renderOnce()) {
-        this.#startLoop();
+        this.#syncLoop();
         this.#markReady();
       }
     });
@@ -201,7 +195,7 @@ class Runtime implements VgpuLightingRuntime {
         this.#resizeObserver.unobserve(canvas);
         canvas.removeEventListener("capture-card-material", capture);
         target.dispose();
-        if (![...this.#entries].some((candidate) => candidate.ready)) this.#stopLoop();
+        this.#syncLoop();
       },
     };
   }
@@ -209,18 +203,15 @@ class Runtime implements VgpuLightingRuntime {
   setReducedMotion(reduced: boolean): void {
     if (this.#disposed || reduced === this.#reducedMotion) return;
     this.#reducedMotion = reduced;
-    if (reduced) {
-      this.#stopLoop();
-      this.#renderOnce();
-    } else {
-      this.#startLoop();
-    }
+    this.#syncLoop();
+    if (reduced) this.#renderOnce();
   }
 
   setPlayerPulse(settings: PlayerPulseSettings): void {
     if (this.#disposed) return;
     this.#playerPulse = settings;
     this.#renderOnce();
+    this.#syncLoop();
   }
 
   dispose(): void {
@@ -237,17 +228,26 @@ class Runtime implements VgpuLightingRuntime {
     this.gpu.dispose();
   }
 
-  #startLoop(): void {
+  #animated(entry: RuntimeEntry): boolean {
+    return (
+      entry.descriptor.kind === "table" ||
+      (this.#playerPulse.enabled && this.#playerPulse.strength > 0)
+    );
+  }
+
+  #syncLoop(): void {
     if (
       this.#disposed ||
       this.#reducedMotion ||
-      this.#loop !== undefined ||
-      ![...this.#entries].some((entry) => entry.ready)
-    )
+      ![...this.#entries].some((entry) => entry.ready && this.#animated(entry))
+    ) {
+      this.#stopLoop();
       return;
+    }
+    if (this.#loop) return;
     this.#loop = this.module.frameLoop(this.gpu, (currentFrame) => {
       try {
-        this.#render(currentFrame, this.#clock.time);
+        this.#render(currentFrame, this.#clock.time, true);
       } catch (error) {
         this.#fail(error);
       }
@@ -278,9 +278,9 @@ class Runtime implements VgpuLightingRuntime {
     this.#resolveReady();
   }
 
-  #render(currentFrame: Frame, time: number): void {
+  #render(currentFrame: Frame, time: number, animatedOnly = false): void {
     for (const entry of this.#entries) {
-      if (!entry.active || !entry.ready) continue;
+      if (!entry.active || !entry.ready || (animatedOnly && !this.#animated(entry))) continue;
       entry.effect.set({ cfg: configFor(entry, time, this.#playerPulse) });
       currentFrame.pass({ target: entry.surface, clear: [0, 0, 0, 0] }, (pass) =>
         pass.draw(entry.effect),

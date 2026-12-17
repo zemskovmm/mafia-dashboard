@@ -23,7 +23,7 @@ This repository contains the touch-first TypeScript web application with Azure T
 
 ## Architecture direction
 
-The application is a TypeScript npm workspace with a React/Vite SPA, Fastify API, pure game-domain package, and remotely published game-session snapshots. Setup state is persisted directly; live play is derived from an immutable game baseline and parent-linked semantic events. The client defaults to V-GPU lighting, retains existing CSS lighting while V-GPU starts or fails, and offers a **Raytracing** toggle to switch between GPU and legacy CSS. Local development starts the API, Vite, and an owned Azurite emulator together. Azure deployment uses Table/Blob with managed identity and the existing application Docker image. [IDD-0006](.idd/intent/IDD-0006.adr-azure-table-and-blob-persistence.md) records the supported persistence boundary. Automated production Storage backups are not configured by this release.
+The application is a TypeScript npm workspace with a React/Vite SPA, Fastify API, pure game-domain package, and remotely published game-session snapshots. Setup state is persisted directly; live play is derived from an immutable game baseline and parent-linked semantic events. Local development starts the API, Vite, and an owned Azurite emulator together. Azure deployment uses Table/Blob with managed identity and the existing application Docker image. [IDD-0006](.idd/intent/IDD-0006.adr-azure-table-and-blob-persistence.md) records the supported persistence boundary. Automated production Storage backups are not configured by this release.
 
 ## Default development app (Mac and iPad)
 
@@ -103,7 +103,8 @@ Use the local wrappers for the complete owned-fixture gate. No SQL reference sui
 - Rotating day order, automatic win detection, and atomic Azure persistence of setup state followed by an immutable game baseline and parent-linked semantic events
 - Browser-authoritative full session snapshots plus **Active games** resume for setup/live state, host, playlist, Log/Timeline history, and Undo recovery
 - One browser-wide v5 localStorage game with explicit club/game ownership; no old-format or sessionStorage game recovery. Invalid current-key data blocks gameplay until explicitly cleared. Old game/theme/music keys are ignored, not migrated or swept.
-- Current-format API snapshots and client-side SHA-256 replay checks; historical normalization, replay adapters, and raw game mutation endpoints are not supported. V-GPU is the default lighting renderer; switching **Raytracing** off selects legacy CSS. GPU card-glow pulsing is adjustable, and red highlights have procedural flames.
+- Current-format API snapshots and client-side SHA-256 replay checks; historical normalization, replay adapters, and raw game mutation endpoints are not supported.
+- **Developer menu → Visual effects → Graphics quality** offers Balanced (default), Maximum quality and Battery saver. Balanced keeps animated Mafia flames and player pulses without continuously redrawing the lighting shaders. Battery saver keeps still cues. **Individual effects** lets you disable specific decoration without losing those choices when switching quality. These preferences stay on the device.
 - Azure stores the last accepted browser snapshot and synchronized projections; the browser owns gameplay and semantic replay validation. The server checks authentication, club membership, transport shape and identity references, not game-rule legality or replay hashes.
 - Destructive three-action Undo and Timeline Reset with every new day as a checkpoint; discarded event tails are permanently removed and timer/music controls remain non-durable UI state
 

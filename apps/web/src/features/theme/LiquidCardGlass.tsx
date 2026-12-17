@@ -7,6 +7,7 @@ import { createLiquidCardLens } from "./liquid-card-lens.js";
 import type { LiquidCardLens } from "./liquid-card-lens.js";
 import { createFiniteGlassSweep } from "./finite-glass-sweep.js";
 import { useFancyFeatures } from "../effects/FancyFeaturesContext.js";
+import { useGraphics } from "../effects/GraphicsProvider.js";
 import "./LiquidCardGlass.css";
 
 const RESIZE_SETTLE_MS = 100;
@@ -35,6 +36,8 @@ const localRadius = (surface: HTMLElement, width: number, height: number): numbe
  */
 export const LiquidCardGlass = () => {
   const fancyEnabled = useFancyFeatures();
+  const { settings } = useGraphics();
+  const sweeps = fancyEnabled && settings.shimmer;
   const sharedReady = useContext(SharedGlassContext);
   const appearance = validateGlassSettings({
     ...DEFAULT_GLASS_SETTINGS,
@@ -44,10 +47,11 @@ export const LiquidCardGlass = () => {
   const lightRef = useRef<HTMLSpanElement>(null);
   const filterId = `liquid-card-lens-${useId()}`;
   const [preparedLens, setLens] = useState<LiquidCardLens | null>(null);
-  const lens = fancyEnabled ? preparedLens : null;
+  const localOptics = fancyEnabled && settings.localGlass;
+  const lens = localOptics ? preparedLens : null;
 
   useEffect(() => {
-    if (!fancyEnabled || sharedReady) {
+    if (!localOptics || sharedReady) {
       setLens(null);
       return;
     }
@@ -103,10 +107,10 @@ export const LiquidCardGlass = () => {
       view.removeEventListener("resize", onWindowResize);
       reducedTransparency?.removeEventListener?.("change", updateLens);
     };
-  }, [fancyEnabled, sharedReady]);
+  }, [localOptics, sharedReady]);
 
   useEffect(() => {
-    if (!fancyEnabled) return;
+    if (!sweeps) return;
     const surface = surfaceRef.current;
     const light = lightRef.current;
     const host = surface?.parentElement;
@@ -131,7 +135,7 @@ export const LiquidCardGlass = () => {
       host.removeEventListener("pointerenter", sweep);
       host.removeEventListener("pointerdown", sweep);
     };
-  }, [fancyEnabled, sharedReady]);
+  }, [sweeps, sharedReady]);
 
   const style = {
     "--card-nomination-color": appearance.nominationColor,
@@ -151,7 +155,7 @@ export const LiquidCardGlass = () => {
   return (
     <span
       ref={surfaceRef}
-      className={`liquid-card-glass${fancyEnabled ? "" : " liquid-card-glass--static"}`}
+      className={`liquid-card-glass${localOptics || sharedReady ? "" : " liquid-card-glass--static"}`}
       aria-hidden="true"
       data-liquid-card-lens={lens === null ? "fallback" : "ready"}
       style={style}
@@ -190,7 +194,7 @@ export const LiquidCardGlass = () => {
         </svg>
       )}
       <span className="liquid-card-glass__backdrop" aria-hidden="true" />
-      {fancyEnabled ? (
+      {sweeps ? (
         <span className="liquid-card-glass__caustics" aria-hidden="true">
           <span ref={lightRef} className="liquid-card-glass__light" aria-hidden="true" />
         </span>

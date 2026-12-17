@@ -51,7 +51,16 @@ export const useFancyPreparation = (enabled: boolean, request: FancyAssetRequire
       },
     );
     return stop;
-  }, [enabled, key, request.background, request.glass, request.vgpu, attempt]);
+  }, [
+    enabled,
+    key,
+    request.background,
+    request.glass,
+    request.vgpu,
+    request.flames,
+    request.book,
+    attempt,
+  ]);
 
   const status: FancyPreparationStatus = !enabled
     ? "off"

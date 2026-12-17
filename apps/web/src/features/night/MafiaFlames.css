@@ -1,0 +1,38 @@
+.mafia-flame-loop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* scripts/bake-mafia-fire.mjs: 12 columns × 10 rows. Clip only the flame,
+   not the exterior rim or the native button. Static by default. */
+.mafia-flame-loop::before {
+  content: "";
+  display: block;
+  width: 1200%;
+  height: 1000%;
+  background: url("./mafia-fire.webp") no-repeat 0 0 / 100% 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mafia-flame-loop:not([data-rate="saver"])::before {
+    animation:
+      flame-column 200ms steps(6) infinite,
+      flame-row 2s steps(10) infinite;
+  }
+  .mafia-flame-loop[data-rate="maximum"]::before {
+    animation-timing-function: steps(12), steps(10);
+  }
+}
+@keyframes flame-column {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes flame-row {
+  to {
+    translate: 0 -100%;
+  }
+}

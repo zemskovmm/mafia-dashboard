@@ -1036,8 +1036,7 @@ async function verifyFollowup(page, url, config) {
       if (enhanced) {
         await toggle.click();
         await enterDeveloperSection(page, "visual", locale);
-        await page.locator(".dev-menu-actions > .dev-setting-toggle").nth(0).focus();
-        await page.keyboard.press("Enter");
+        await page.locator(".graphics-controls select").selectOption("balanced");
         await toggle.click();
         await page.waitForFunction(() =>
           ["ready", "fallback"].includes(document.querySelector(".app-shell")?.dataset.vgpuStatus),
@@ -1324,24 +1323,26 @@ async function verifyFollowup(page, url, config) {
           }
           await disclosure.locator(":scope > summary").click();
         }
-        const ray = page.locator(".dev-menu-actions > .dev-setting-toggle").nth(0);
-        const pulse = page.locator(".dev-menu-actions > .dev-setting-toggle").nth(1);
+        const quality = page.locator(".graphics-controls select");
+        const pulse = page.locator(".dev-menu-actions > .dev-setting-toggle");
         assert.equal(await pulse.isDisabled(), true);
         const pulseBefore = await pulse.getAttribute("aria-pressed");
-        await ray.focus();
-        await page.keyboard.press("Enter");
+        const savedQuality = () =>
+          page.evaluate(
+            () => JSON.parse(localStorage.getItem("mafia-dashboard.graphics.v1"))?.quality,
+          );
+        await quality.focus();
+        await quality.selectOption("balanced");
         assert.equal(await pulse.isDisabled(), false);
-        assert.equal(
-          await page.evaluate(() => localStorage.getItem("mafia-dashboard.lighting-renderer.v1")),
-          "vgpu",
-        );
+        assert.equal(await savedQuality(), "balanced");
         await pulse.focus();
         await page.keyboard.press("Enter");
         assert.notEqual(await pulse.getAttribute("aria-pressed"), pulseBefore);
         await page.keyboard.press("Space");
         assert.equal(await pulse.getAttribute("aria-pressed"), pulseBefore);
-        await ray.focus();
-        await page.keyboard.press("Space");
+        await quality.focus();
+        await quality.selectOption("saver");
+        assert.equal(await savedQuality(), "saver");
         assert.equal(await pulse.isDisabled(), true);
         assert.equal(
           await page.evaluate(() => localStorage.getItem("mafia-dashboard.lighting-renderer.v1")),
@@ -1350,7 +1351,7 @@ async function verifyFollowup(page, url, config) {
         receipt.preferences = await page.evaluate(() =>
           Object.fromEntries(
             Object.entries(localStorage).filter(([key]) =>
-              /glass\.v1|player-exit|player-pulse|lighting-renderer/.test(key),
+              /glass\.v1|player-exit|player-pulse|lighting-renderer|graphics\.v1/.test(key),
             ),
           ),
         );
@@ -2565,13 +2566,30 @@ try {
         await phasePage.getByRole("button", { name: "Open developer menu" }).click();
         await enterDeveloperSection(phasePage, "visual");
         await phasePage.locator(".dev-glass-controls > summary").click();
-        await phasePage.getByRole("button", { name: "Enable Raytracing" }).click();
+        const quality = phasePage.getByRole("combobox", { name: "Graphics quality" });
+        assert.equal(await quality.inputValue(), "saver");
+        const flameMotion = () =>
+          glowing
+            .locator(".mafia-flame-loop")
+            .evaluate((node) => getComputedStyle(node, "::before").animationName);
+        if (phase === "night") assert.equal(await flameMotion(), "none");
+        await quality.selectOption("balanced");
         await phasePage.waitForFunction(
           () => document.querySelector(".app-shell")?.dataset.lightingRenderer === "vgpu",
         );
-        await glowing
-          .locator('.vgpu-player-lighting[data-vgpu-ready="true"]')
-          .waitFor({ state: "attached" });
+        if (phase === "night") {
+          assert.match(await flameMotion(), /flame-column/);
+          assert.equal(await glowing.locator("canvas").count(), 0);
+          await phasePage.getByText("Individual effects", { exact: true }).click();
+          const fire = phasePage.getByRole("button", { name: "Mafia flames" });
+          await fire.click();
+          assert.equal(await phasePage.locator(".mafia-flame-loop").count(), 0);
+          assert.equal(await glowing.locator(".mafia-night-light").count(), 1);
+          await fire.click();
+          await glowing.locator(".mafia-flame-loop").waitFor();
+        } else {
+          await glowing.locator('.vgpu-player-lighting[data-vgpu-ready="true"]').waitFor();
+        }
         assert.equal(
           await phasePage.locator(".app-shell").getAttribute("data-glass-status"),
           "ready",

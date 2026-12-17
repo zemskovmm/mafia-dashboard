@@ -1,6 +1,6 @@
 import type { Role } from "@mafia/game-domain";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { useFancyFeatures } from "../effects/FancyFeaturesContext.js";
+import { useVisualEffect } from "../effects/GraphicsProvider.js";
 import { playerExitMotion } from "../effects/player-exit-motion.js";
 import { synchronizeCardAnimations } from "../effects/synchronize-card-animations.js";
 import { DEFAULT_PLAYER_EXIT_SETTINGS } from "../effects/player-exit-preferences.js";
@@ -25,7 +25,7 @@ export const RoleDrawPresentation = ({
   children: (role: Role | undefined) => ReactNode;
 }>) => {
   const front = useRef<HTMLSpanElement>(null);
-  const fancy = useFancyFeatures();
+  const fancy = useVisualEffect("reveals");
   const [suppressedRequest, setSuppressedRequest] = useState<RoleDrawRequest>();
   const completedRequest = useRef<RoleDrawRequest>(undefined);
   const presentingRequest = fancy && request !== suppressedRequest ? request : undefined;

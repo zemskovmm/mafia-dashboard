@@ -1,0 +1,21 @@
+.graphics-controls,
+.graphics-controls label {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.graphics-controls select {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font: inherit;
+  color: var(--text);
+  background: rgb(0 0 0 / 28%);
+  color-scheme: dark;
+}
+.graphics-controls .dev-setting-toggle {
+  min-height: 44px;
+}

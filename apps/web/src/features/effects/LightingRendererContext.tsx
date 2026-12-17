@@ -27,8 +27,10 @@ interface StorageReader {
   readonly getItem: (key: string) => string | null;
 }
 
-export const createLightingRendererState = (storage: StorageReader): LightingRendererState => {
-  const requestedRenderer = readLightingRenderer(storage);
+export const createLightingRendererState = (
+  storage: StorageReader,
+  requestedRenderer = readLightingRenderer(storage),
+): LightingRendererState => {
   return {
     requestedRenderer,
     effectiveRenderer: requestedRenderer === "vgpu" ? "legacy" : requestedRenderer,

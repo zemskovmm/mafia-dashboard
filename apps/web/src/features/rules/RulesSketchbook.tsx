@@ -9,7 +9,7 @@ import {
 import { createPortal } from "react-dom";
 import { rulesReaderMessages as labels } from "../../i18n/messages/rules-reader.js";
 import type { RulesChapter, RulesSketchbookProps } from "./rules-types.js";
-import { useFancyFeatures } from "../effects/FancyFeaturesContext.js";
+import { useVisualEffect } from "../effects/GraphicsProvider.js";
 import { clubArt, nightArt } from "./rules-book-assets.js";
 import "./rules-sketchbook.css";
 
@@ -355,7 +355,7 @@ export default function RulesSketchbook({
   onClose,
   enhancedReady = true,
 }: RulesSketchbookProps) {
-  const fancy = useFancyFeatures();
+  const fancy = useVisualEffect("book");
   const enhanced = fancy && enhancedReady;
   const [position, setPosition] = useState<Position>({ chapter: 0, side: "text" });
   const [error, setError] = useState<string>();

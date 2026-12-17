@@ -70,7 +70,8 @@ describe("NightStage", () => {
     const game = beginNight(markPlayerInactive(base, inactive.seat, "eliminated"));
     const { container } = render(<Harness initial={game} />);
     const shooters = game.players.filter((p) => p.status === "active" && p.team === "black");
-    for (const selector of [".mafia-night-light", ".player-seat .vgpu-player-lighting"]) {
+    expect(container.querySelector(".mafia-night-light canvas")).toBeNull();
+    for (const selector of [".mafia-night-light", ".player-seat .mafia-flame-loop"]) {
       const seats = [...container.querySelectorAll(selector)].map((layer) =>
         Number(layer.closest("[data-seat]")?.getAttribute("data-seat")),
       );

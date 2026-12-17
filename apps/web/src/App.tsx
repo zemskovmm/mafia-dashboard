@@ -81,7 +81,6 @@ import { FancyFeaturesContext, useFancyFeatures } from "./features/effects/Fancy
 import { FancyPreparation } from "./features/effects/FancyPreparation.js";
 import { readTutorialHelp, writeTutorialHelp } from "./features/tutorial/tutorial-preferences.js";
 import { useFancyPreparation } from "./features/effects/useFancyPreparation.js";
-import type { FancyAssetRequirements } from "./features/effects/fancy-assets.js";
 import {
   readFancyStuffSettings,
   validateFancyStuffSettings,
@@ -103,11 +102,12 @@ import {
   lightingRendererReducer,
 } from "./features/effects/LightingRendererContext.js";
 import {
-  writeLightingRenderer,
   writePlayerPulse,
-  type LightingRenderer,
   type PlayerPulseSettings,
 } from "./features/effects/lighting-preferences.js";
+import { GraphicsProvider, useGraphics } from "./features/effects/GraphicsProvider.js";
+import { rendererFor } from "./features/effects/graphics-settings.js";
+import { GraphicsControls } from "./features/developer/GraphicsControls.js";
 import { VgpuLightingProvider } from "./features/effects/vgpu/VgpuLightingProvider.js";
 import { GameScreen } from "./features/game/GameScreen.js";
 import { readHostView, writeHostView } from "./features/game/host-view-preferences.js";
@@ -457,7 +457,9 @@ const asPersistedState = (state: unknown): PersistedState => {
 export const ClubWorkspace = (props: ComponentProps<typeof ClubWorkspaceContent>) => (
   <FancyFeaturesContext.Provider value={useFancyFeatures() && props.fancyStuff.enabled}>
     <AppBackgroundProvider>
-      <ClubWorkspaceContent {...props} />
+      <GraphicsProvider>
+        <ClubWorkspaceContent {...props} />
+      </GraphicsProvider>
     </AppBackgroundProvider>
   </FancyFeaturesContext.Provider>
 );
@@ -476,7 +478,7 @@ const ClubWorkspaceContent = ({
   onThemeColorChange = () => undefined,
   fancyStuff,
   onFancyStuffChange,
-  onFancyRequirementsChange,
+  onGlassRequirementChange,
 }: {
   readonly club: Club;
   readonly userId?: string;
@@ -491,9 +493,7 @@ const ClubWorkspaceContent = ({
   readonly onThemeColorChange?: (color: string) => void;
   readonly fancyStuff: FancyStuffSettings;
   readonly onFancyStuffChange: (settings: FancyStuffSettings) => void;
-  readonly onFancyRequirementsChange?: (
-    value: Pick<FancyAssetRequirements, "glass" | "vgpu">,
-  ) => void;
+  readonly onGlassRequirementChange?: (enabled: boolean) => void;
 }) => {
   const { t, formatTime } = useMessages(shellMessages);
   const timelineI18n = useMessages(timelineConsoleMessages);
@@ -745,25 +745,31 @@ const ClubWorkspaceContent = ({
     setGlass(valid);
     writeGlassSettings(valid);
   }, []);
+  const { settings: graphics } = useGraphics();
+  const requestedRenderer = rendererFor(graphics);
+  const pulseAvailable = graphics.quality !== "saver" && graphics.playerLight;
   const [lighting, dispatchLighting] = useReducer(
     lightingRendererReducer,
-    window.localStorage,
-    createLightingRendererState,
+    requestedRenderer,
+    (renderer) => createLightingRendererState(window.localStorage, renderer),
   );
   useEffect(() => {
-    onFancyRequirementsChange?.({
-      glass: glass.enabled,
-      vgpu: lighting.requestedRenderer === "vgpu",
-    });
-  }, [glass.enabled, lighting.requestedRenderer, onFancyRequirementsChange]);
+    onGlassRequirementChange?.(glass.enabled);
+  }, [glass.enabled, onGlassRequirementChange]);
   const previousFancyEnabled = useRef(fancyEnabled);
   useLayoutEffect(() => {
-    if (previousFancyEnabled.current === fancyEnabled) return;
+    if (
+      previousFancyEnabled.current === fancyEnabled &&
+      lighting.requestedRenderer === requestedRenderer
+    )
+      return;
     previousFancyEnabled.current = fancyEnabled;
-    dispatchLighting({ type: "select", renderer: lighting.requestedRenderer });
-  }, [fancyEnabled, lighting.requestedRenderer]);
+    dispatchLighting({ type: "select", renderer: requestedRenderer });
+  }, [fancyEnabled, lighting.requestedRenderer, requestedRenderer]);
   const effectiveLighting = fancyEnabled
-    ? lighting
+    ? pulseAvailable
+      ? lighting
+      : { ...lighting, playerPulse: { ...lighting.playerPulse, enabled: false } }
     : {
         ...lighting,
         effectiveRenderer: "legacy" as const,
@@ -781,8 +787,8 @@ const ClubWorkspaceContent = ({
   );
   const [canaryBurstKey, setCanaryBurstKey] = useState(0);
   useEffect(() => {
-    if (!fancyEnabled) setCanaryBurstKey(0);
-  }, [fancyEnabled]);
+    if (!fancyEnabled || !graphics.fireworks) setCanaryBurstKey(0);
+  }, [fancyEnabled, graphics.fireworks]);
   const [privacyTapStage, setPrivacyTapStage] = useState(0);
   const [privacyHidden, setPrivacyHidden] = useState(false);
   const [hostView, setHostView] = useState(readHostView);
@@ -1838,11 +1844,6 @@ const ClubWorkspaceContent = ({
           ? t("availableCount", { count: availablePlayersForSetup.length })
           : t("selectPlayers");
 
-  const selectLightingRenderer = useCallback((renderer: LightingRenderer) => {
-    writeLightingRenderer(window.localStorage, renderer);
-    dispatchLighting({ type: "select", renderer });
-  }, []);
-
   const setPlayerPulse = useCallback((settings: PlayerPulseSettings) => {
     writePlayerPulse(window.localStorage, settings);
     dispatchLighting({ type: "set-player-pulse", settings });
@@ -1912,7 +1913,7 @@ const ClubWorkspaceContent = ({
       setPrivacyTapStage(5);
       writeDeveloperUnlocked(window.localStorage, true);
       setDevUnlocked(true);
-      if (fancyEnabled) setCanaryBurstKey((key) => key + 1);
+      if (fancyEnabled && graphics.fireworks) setCanaryBurstKey((key) => key + 1);
       return;
     }
     privacyTapsRef.current = {
@@ -2137,6 +2138,10 @@ const ClubWorkspaceContent = ({
         showApplicationStatus ? " has-top-level-screen" : ""
       }${isFullscreen ? " is-fullscreen" : ""}${fancyEnabled ? "" : " is-fancy-off"}`}
       data-fancy-features={fancyEnabled ? "on" : "off"}
+      data-quality={graphics.quality}
+      data-table-light={graphics.tableLight ? "on" : "off"}
+      data-player-glow={graphics.playerLight ? "on" : "off"}
+      data-flames={fancyEnabled && graphics.flames ? "on" : "off"}
       data-background-shade={backgroundShade}
       data-background={background}
       data-glass-settings="local"
@@ -2144,6 +2149,8 @@ const ClubWorkspaceContent = ({
       data-glass-status={effectiveGlassStatus}
       style={
         {
+          "--player-pulse-period": `${(2 * Math.PI) / (1.4 * lighting.playerPulse.speed)}s`,
+          "--player-pulse-low": Math.max(0.1, 1 - 2 * lighting.playerPulse.strength),
           "--glass-gold-light": cityBackground ? 0 : glass.goldLight / 100,
           "--glass-matte-blur": `${glass.matte ? glass.frosting * 0.04 : 0}px`,
           "--glass-matte-lens-blur": `${glass.matte ? glass.frosting * 0.012 : 0}px`,
@@ -2302,7 +2309,7 @@ const ClubWorkspaceContent = ({
             onClick={togglePrivacy}
           >
             {privacyHidden ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
-            {fancyEnabled && canaryBurstKey > 0 ? (
+            {fancyEnabled && graphics.fireworks && canaryBurstKey > 0 ? (
               <CanaryFirework burstKey={canaryBurstKey} />
             ) : null}
           </button>
@@ -2515,20 +2522,7 @@ const ClubWorkspaceContent = ({
               />
               <PlayerExitControls settings={playerExit} onChange={changePlayerExit} />
               <FancyStuffControls settings={fancyStuff} onChange={onFancyStuffChange} />
-              <DeveloperSettingToggle
-                title={t("raytracing")}
-                description={t("raytracingDescription")}
-                ariaLabel={
-                  lighting.requestedRenderer === "vgpu"
-                    ? t("disableRaytracing")
-                    : t("enableRaytracing")
-                }
-                pressed={lighting.requestedRenderer === "vgpu"}
-                stateLabel={t(lighting.requestedRenderer === "vgpu" ? "settingOn" : "settingOff")}
-                onClick={() =>
-                  selectLightingRenderer(lighting.requestedRenderer === "vgpu" ? "legacy" : "vgpu")
-                }
-              />
+              <GraphicsControls />
               {effectiveLighting.vgpuStatus === "initializing" ? (
                 <p className="dev-renderer-status" role="status">
                   {t("vgpuInitializing")}
@@ -2541,7 +2535,7 @@ const ClubWorkspaceContent = ({
               <DeveloperSettingToggle
                 title={t("playerPulse")}
                 description={t("playerPulseDescription")}
-                disabled={lighting.requestedRenderer !== "vgpu"}
+                disabled={!pulseAvailable}
                 ariaLabel={
                   lighting.playerPulse.enabled ? t("disablePlayerPulse") : t("enablePlayerPulse")
                 }
@@ -2563,7 +2557,7 @@ const ClubWorkspaceContent = ({
                   max="3"
                   step="0.25"
                   value={lighting.playerPulse.speed}
-                  disabled={lighting.requestedRenderer !== "vgpu"}
+                  disabled={!pulseAvailable}
                   onChange={(event) =>
                     setPlayerPulse({
                       ...lighting.playerPulse,
@@ -2585,7 +2579,7 @@ const ClubWorkspaceContent = ({
                   max="50"
                   step="1"
                   value={Math.round(lighting.playerPulse.strength * 100)}
-                  disabled={lighting.requestedRenderer !== "vgpu"}
+                  disabled={!pulseAvailable}
                   onChange={(event) =>
                     setPlayerPulse({
                       ...lighting.playerPulse,
@@ -2999,6 +2993,7 @@ const ClubWorkspaceContent = ({
       <VgpuLightingProvider
         enabled={fancyEnabled && lighting.requestedRenderer === "vgpu"}
         generation={lighting.vgpuGeneration}
+        staticLighting={graphics.quality !== "maximum"}
         playerPulse={lighting.playerPulse}
         onReady={reportVgpuReady}
         onFailure={reportVgpuFailure}
@@ -3117,7 +3112,9 @@ const LockedClubWorkspace = ({
 
 export const App = () => (
   <AppBackgroundProvider>
-    <AppContent />
+    <GraphicsProvider>
+      <AppContent />
+    </GraphicsProvider>
   </AppBackgroundProvider>
 );
 
@@ -3125,23 +3122,24 @@ const AppContent = () => {
   const { locale, setLocale, t } = useMessages(shellMessages);
   const portalLocale = useRef(locale).current;
   const [fancyStuff, setFancyStuff] = useState(readFancyStuffSettings);
+  const { settings: graphics } = useGraphics();
   const { background } = useAppBackground();
-  const [assetOptions, setAssetOptions] = useState(() => {
+  const [prepareGlass, setPrepareGlass] = useState(() => {
     try {
-      return {
-        glass: readGlassSettings().enabled,
-        vgpu: createLightingRendererState(window.localStorage).requestedRenderer === "vgpu",
-      };
+      return readGlassSettings().enabled;
     } catch {
-      return { glass: true, vgpu: true };
+      return true;
     }
   });
-  const changeAssetOptions = useCallback((next: Pick<FancyAssetRequirements, "glass" | "vgpu">) => {
-    setAssetOptions((previous) =>
-      previous.glass === next.glass && previous.vgpu === next.vgpu ? previous : next,
-    );
-  }, []);
-  const preparation = useFancyPreparation(fancyStuff.enabled, { background, ...assetOptions });
+  const preparation = useFancyPreparation(fancyStuff.enabled, {
+    background,
+    glass: prepareGlass,
+    vgpu: rendererFor(graphics) === "vgpu",
+    flames: graphics.flames,
+    book: graphics.book,
+  });
+  const allowClubEffects = preparation.enabled && graphics.quality !== "saver";
+  const entryBurnEnabled = allowClubEffects && graphics.entryBurn;
   const [startupSettled, setStartupSettled] = useState(false);
   const changeFancyStuff = (settings: FancyStuffSettings) => {
     const next = validateFancyStuffSettings(settings);
@@ -3179,8 +3177,8 @@ const AppContent = () => {
       setStartupSettled(true);
   }, [preparation.status, selectedClub, editingClub]);
   useEffect(() => {
-    if (!preparation.enabled) setOpening(null);
-  }, [preparation.enabled]);
+    if (!entryBurnEnabled) setOpening(null);
+  }, [entryBurnEnabled]);
 
   const cancelEntry = useCallback(() => {
     entryInFlight.current = false;
@@ -3410,7 +3408,7 @@ const AppContent = () => {
     setBlockedClub(null);
     entryInFlight.current = true;
     setWorkspaceReady(false);
-    setOpening(preparation.enabled ? { ...origin, locale } : null);
+    setOpening(entryBurnEnabled ? { ...origin, locale } : null);
     setSelectedClub(club);
   };
 
@@ -3562,7 +3560,7 @@ const AppContent = () => {
           onOpenClub={openClub}
         />
       </I18nProvider>
-      {preparation.enabled ? (
+      {allowClubEffects && graphics.clubFire ? (
         <ClubFire
           rootRef={portalRef}
           enabled={
@@ -3633,7 +3631,7 @@ const AppContent = () => {
             onThemeColorChange={setThemeColor}
             fancyStuff={fancyStuff}
             onFancyStuffChange={changeFancyStuff}
-            onFancyRequirementsChange={changeAssetOptions}
+            onGlassRequirementChange={setPrepareGlass}
           />
         </div>
         {opening !== null ? portal : null}

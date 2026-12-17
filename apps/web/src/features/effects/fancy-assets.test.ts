@@ -18,6 +18,25 @@ beforeEach(() => {
 });
 
 describe("enabled visual asset preparation", () => {
+  it("prepares one shared flame sheet only on request, independently of the illustrated book", async () => {
+    const { prepareFancyAssets } = await import("./fancy-assets.js");
+    const request = {
+      background: DEFAULT_BACKGROUND,
+      glass: false,
+      vgpu: false,
+      book: false,
+      flames: false,
+    } as const;
+    await prepareFancyAssets(request);
+    expect(assets.book).not.toHaveBeenCalled();
+    expect(assets.image).not.toHaveBeenCalled();
+    await prepareFancyAssets({ ...request, flames: true });
+    await prepareFancyAssets({ ...request, flames: true });
+    expect(assets.image).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining("mafia-fire.webp"),
+    );
+  });
+
   it("shares complete preparation and waits for book, selected image decode and requested GPU module", async () => {
     const { prepareFancyAssets, areFancyAssetsReady } = await import("./fancy-assets.js");
     const book = deferred(),
