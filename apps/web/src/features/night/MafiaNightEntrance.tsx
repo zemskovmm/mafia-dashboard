@@ -1,4 +1,4 @@
-import { Component, useContext, useId, type RefObject } from "react";
+import { Component, useContext, type RefObject } from "react";
 import type { GameState } from "@mafia/game-domain";
 import {
   computeCardFront,
@@ -9,10 +9,10 @@ import {
 } from "../clubs/club-fire-renderer.js";
 import { useVisualEffect } from "../effects/GraphicsProvider.js";
 import { PlayerCardStyleContext } from "../theme/PlayerCardStyleContext.js";
-import { captureOutgoingCard } from "./outgoing-night-card.js";
+import { captureBackdrop, captureOutgoingCard } from "./outgoing-night-card.js";
 
 const duration = 750;
-const svgNS = "http://www.w3.org/2000/svg";
+const glowRadius = 25; // Outermost shadow in mafia-night-light.css, in CSS pixels.
 type Faces = Map<string, HTMLElement>;
 
 /** An open ember edge, not the closed hole that consumes the club picker. */
@@ -30,10 +30,10 @@ function risingEdge(clip: FireRect, cut: number, time: number, seed: number): Fi
   return { front, clip, seed, kind: "burn", energy: 1, thickness: 0.48, openNormal: [0, -1] };
 }
 
-function ignite(stage: HTMLElement, faces: Faces, id: string) {
+function ignite(stage: HTMLElement, faces: Faces) {
   const motion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   if (!motion || motion.matches || document.hidden) return;
-  const lights = [...stage.querySelectorAll(".is-mafia-shooter > .mafia-night-light")];
+  const lights = [...stage.querySelectorAll<HTMLElement>(".is-mafia-shooter > .mafia-night-light")];
   const cards = lights.map((light) => light.parentElement!);
   const previous = cards.map((card) => faces.get(card.parentElement!.dataset.seat!));
   const bounds = stage.getBoundingClientRect();
@@ -63,26 +63,13 @@ function ignite(stage: HTMLElement, faces: Faces, id: string) {
   } catch {
     return; // The real, operational night board already has its settled light.
   }
-  // A mask affects paint, not hit testing. Clipping the native button itself
-  // would make the unburned half stop accepting shots and discipline gestures.
-  const masks = document.createElementNS(svgNS, "svg");
-  masks.setAttribute("class", "mafia-night-masks");
-  masks.setAttribute("aria-hidden", "true");
-  const paths = cards.map((card, i) => {
-    const mask = document.createElementNS(svgNS, "mask");
-    mask.id = `${id}-${i}`;
-    mask.setAttribute("maskContentUnits", "objectBoundingBox");
-    for (const [name, value] of Object.entries({ x: "-1", y: "-1", width: "3", height: "3" }))
-      mask.setAttribute(name, value);
-    const path = document.createElementNS(svgNS, "path");
-    path.setAttribute("fill", "white");
-    masks.append(mask);
-    mask.append(path);
-    card.style.mask = `url("#${mask.id}")`;
+  // WebKit cuts off the exterior glow of a masked button until the mask comes off.
+  // Keep the live card painted and tappable under the old face. Clip only decoration.
+  stage.append(canvas);
+  cards.forEach((card, i) => {
+    lights[i]!.style.clipPath = "inset(100%)";
     card.after(previous[i]!);
-    return path;
   });
-  stage.append(masks, canvas);
   const listeners = new AbortController();
   let frame = 0;
   const stop = () => listeners.abort();
@@ -92,9 +79,8 @@ function ignite(stage: HTMLElement, faces: Faces, id: string) {
       cancelAnimationFrame(frame);
       window.clearTimeout(timeout);
       canvas.remove();
-      masks.remove();
-      cards.forEach((card, i) => {
-        card.style.removeProperty("mask");
+      lights.forEach((light, i) => {
+        light.style.removeProperty("clip-path");
         previous[i]!.remove();
       });
       renderer.dispose(true);
@@ -135,16 +121,17 @@ function ignite(stage: HTMLElement, faces: Faces, id: string) {
         const edge = surface.front.map(
           ([x, y]) => [(x - clip[0]) / clip[2], (y - clip[1]) / clip[3]] as const,
         );
+        // Keep the old face intact and the glow hidden until the first ember reaches the rim.
+        if (edge.every(([, y]) => y >= 1)) return surface;
         const first = edge[0]![1],
           last = edge[edge.length - 1]![1];
         // Extend the same sampled endpoints sideways so the exterior halo follows the rim too.
         const extended: readonly FirePoint[] = [[-1, first], ...edge, [2, last]];
-        paths[i]!.setAttribute(
-          "d",
-          `M${extended.map(([x, y]) => `${x.toFixed(4)} ${y.toFixed(4)}`).join("L")}V2H-1Z`,
-        );
-        previous[i]!.style.clipPath =
-          `polygon(-100% -100%, ${extended.map(([x, y]) => `${x * 100}% ${y * 100}%`).join(",")}, 200% -100%)`;
+        const ridge = extended.map(([x, y]) => `${x * 100}% ${y * 100}%`).join(",");
+        previous[i]!.style.clipPath = `polygon(-100% -100%, ${ridge}, 200% -100%)`;
+        lights[i]!.style.clipPath = edge.every(([, y]) => y * clip[3] <= -glowRadius)
+          ? ""
+          : `polygon(-100% 200%, ${ridge}, 200% 200%)`;
         return surface;
       });
       renderer.draw(bounds.width, bounds.height, now / 1000, surfaces);
@@ -165,9 +152,7 @@ interface EntranceProps {
 }
 
 /** Capture the outgoing DOM before React replaces the stage, not one paint after night starts. */
-class NightSweep extends Component<
-  EntranceProps & { enabled: boolean; style: string; id: string }
-> {
+class NightSweep extends Component<EntranceProps & { enabled: boolean; style: string }> {
   private sweep?: AbortController;
 
   override getSnapshotBeforeUpdate(prev: Readonly<typeof this.props>): Faces | null {
@@ -178,7 +163,7 @@ class NightSweep extends Component<
     const stage = board.current?.querySelector(".table-stage");
     if (!stage || !motion || motion.matches) return null;
     try {
-      const backdrops = [
+      const layers = [
         board.current
           ?.closest(".app-shell")
           ?.querySelector<HTMLCanvasElement>(".glass-scene-canvas[data-glass-background]"),
@@ -187,16 +172,7 @@ class NightSweep extends Component<
         (canvas): canvas is HTMLCanvasElement =>
           !!canvas && getComputedStyle(canvas).visibility === "visible",
       );
-      // Swapchain contents can be discarded immediately after presentation.
-      // Ask both owners for one fresh outgoing frame before copying any seat.
-      if (
-        this.props.style === "glass" &&
-        backdrops.some(
-          (canvas) =>
-            !canvas.dispatchEvent(new Event("capture-card-material", { cancelable: true })),
-        )
-      )
-        return null;
+      const backdrops = this.props.style === "glass" ? layers.map(captureBackdrop) : [];
       const faces: Faces = new Map();
       for (const { seat, status, team } of players) {
         if (status !== "active" || team !== "black") continue;
@@ -217,11 +193,11 @@ class NightSweep extends Component<
     _state: unknown,
     faces: Faces | null,
   ) {
-    const { board, enabled, shooting, entryId, style, id } = this.props;
+    const { board, enabled, shooting, entryId, style } = this.props;
     if (!enabled || !shooting || entryId !== prev.entryId || style !== prev.style)
       this.sweep?.abort();
     const stage = faces && board.current?.querySelector<HTMLElement>(".table-stage");
-    if (stage && faces) this.sweep = ignite(stage, faces, id);
+    if (stage && faces) this.sweep = ignite(stage, faces);
   }
 
   override componentWillUnmount() {
@@ -234,12 +210,5 @@ class NightSweep extends Component<
 
 export function MafiaNightEntrance(props: EntranceProps) {
   const { style } = useContext(PlayerCardStyleContext);
-  return (
-    <NightSweep
-      {...props}
-      enabled={useVisualEffect("ignition")}
-      style={style}
-      id={`mafia-night-${useId()}`}
-    />
-  );
+  return <NightSweep {...props} enabled={useVisualEffect("ignition")} style={style} />;
 }
