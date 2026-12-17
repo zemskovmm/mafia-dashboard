@@ -38,6 +38,8 @@ import {
   Wrench,
 } from "lucide-react";
 import { ShotObservationDetails } from "./features/night/ShotObservationDetails.js";
+import { ShootingLayoutControl } from "./features/night/ShootingLayoutControl.js";
+import { readShootingLayout, writeShootingLayout } from "./features/night/shooting-layout.js";
 import {
   ApiError,
   checkServerReady,
@@ -792,6 +794,7 @@ const ClubWorkspaceContent = ({
   const [privacyTapStage, setPrivacyTapStage] = useState(0);
   const [privacyHidden, setPrivacyHidden] = useState(false);
   const [hostView, setHostView] = useState(readHostView);
+  const [shootingLayout, setShootingLayout] = useState(readShootingLayout);
   const [phaseControlsTarget, setPhaseControlsTarget] = useState<HTMLDivElement | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(() => currentFullscreenElement() !== null);
   const [clearingAllData, setClearingAllData] = useState(false);
@@ -2459,6 +2462,13 @@ const ClubWorkspaceContent = ({
           appearance={
             <>
               <PlayerCardStyleControls settings={playerCards} onChange={changePlayerCards} />
+              <ShootingLayoutControl
+                value={shootingLayout}
+                onChange={(layout) => {
+                  setShootingLayout(layout);
+                  writeShootingLayout(layout);
+                }}
+              />
               {isManager ? (
                 <label className="theme-color-field">
                   <span>{t("glassColor")}</span>
@@ -2854,6 +2864,7 @@ const ClubWorkspaceContent = ({
           game={previewGame ?? game}
           mafiaNightEntryId={mafiaNightEntryId}
           hostView={hostView}
+          shootingLayout={shootingLayout}
           phaseControlsTarget={phaseControlsTarget}
           onHostViewChange={(next) => {
             setHostView(next);

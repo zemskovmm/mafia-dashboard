@@ -2,6 +2,7 @@ import { useMessages } from "../../i18n/I18nProvider.js";
 import { tutorialMessages, type TutorialMessageKey } from "../../i18n/messages/tutorial.js";
 import { ledgerMessages } from "../../i18n/messages/ledger.js";
 import type { HostView } from "../game/host-view-preferences.js";
+import type { ShootingLayout } from "../night/shooting-layout.js";
 import { ScreenTutorial, type TutorialSlide } from "./ScreenTutorial.js";
 
 // Only presentation/eligibility crosses this boundary: no roles, identities,
@@ -54,6 +55,7 @@ export const isGameTutorialPhase = (phase: string): phase is GameTutorialPhase =
 export const GameTutorial = ({
   phase,
   hostView = "table",
+  shootingLayout = "original",
   advanceLabel = "",
   nominationAvailable = true,
   foulAvailable = true,
@@ -63,6 +65,7 @@ export const GameTutorial = ({
 }: {
   readonly phase: GameTutorialPhase;
   readonly hostView?: HostView;
+  readonly shootingLayout?: ShootingLayout;
   readonly advanceLabel?: string;
   readonly nominationAvailable?: boolean;
   readonly foulAvailable?: boolean;
@@ -217,11 +220,16 @@ export const GameTutorial = ({
           scope
             ?.querySelector(".federation-shooting-observation button")
             ?.getAttribute("aria-pressed") === "true";
+        const body = {
+          original: observing ? "observationBody" : "shotsBody",
+          strip: observing ? "stripObservationBody" : "stripShotsBody",
+          focus: observing ? "focusObservationBody" : "focusShotsBody",
+        } as const;
         return [
           slide(
             observing ? "observationTitle" : "shotsTitle",
-            observing ? "observationBody" : "shotsBody",
-            card,
+            body[shootingLayout],
+            shootingLayout === "strip" ? ".shooter-strip" : card,
             "exampleCard",
           ),
           slide(
@@ -230,7 +238,7 @@ export const GameTutorial = ({
             ".federation-shooting-observation button",
             "exampleObservation",
           ),
-          slide("evaluateTitle", "evaluateBody"),
+          slide("evaluateTitle", "evaluateBody", ".evaluate-mafia-shots"),
         ];
       }
       case "night-mafia-result":

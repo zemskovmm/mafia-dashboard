@@ -319,6 +319,10 @@ describe("interchangeable host presentations", () => {
     fireEvent.click(within(row).getByRole("button", { name: /assign all/i }));
     const draft = snapshot();
     const observation = screen.getByRole("button", { name: /multiple shooting/i });
+    expect(observation).toHaveTextContent("Observed multiple shooting");
+    expect(screen.getByRole("button", { name: "Evaluate Mafia shots" })).toHaveTextContent(
+      "Evaluate Mafia shots",
+    );
     fireEvent.click(observation);
     expect(observation).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(screen.getByRole("button", { name: "Table" }));

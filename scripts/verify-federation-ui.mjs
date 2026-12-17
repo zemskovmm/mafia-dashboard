@@ -276,7 +276,54 @@ export async function openPlayerPenalty(page, seat, { locale = "en", input = "po
   return { dialog, card };
 }
 
+export function tableActionCheck(page) {
+  const slots = new Map();
+  return async (name, slot = "primary") => {
+    const button = page
+      .locator(".round-table .table-advance")
+      .getByRole("button", { name, exact: true });
+    await expect(button).toBeVisible();
+    const bounds = await button.evaluate((element) => {
+      const table = element.closest(".round-table").getBoundingClientRect();
+      const workspace = element.closest(".table-workspace").getBoundingClientRect();
+      const box = element.getBoundingClientRect();
+      // The two shooting controls together occupy the normal primary slot.
+      const observation = element
+        .closest(".table-advance")
+        .querySelector(".federation-shooting-observation button");
+      const left = observation?.getBoundingClientRect() ?? box;
+      if (
+        observation &&
+        (left.right >= box.left ||
+          Math.abs(left.width - box.width) >= 1 ||
+          left.top !== box.top ||
+          left.height !== box.height ||
+          Math.min(left.width, box.width) < 48)
+      ) {
+        throw new Error("Shooting controls must share one row with equal, separate touch targets");
+      }
+      return {
+        x: left.x - table.x,
+        y: box.y - table.y,
+        workspaceY: box.y - workspace.y,
+        width: box.right - left.x,
+        height: box.height,
+      };
+    });
+    assert.ok(bounds.width >= 48 && bounds.height >= 48, `${name} touch target`);
+    if (!slots.has(slot)) slots.set(slot, bounds);
+    const expected = slots.get(slot);
+    for (const [key, value] of Object.entries(bounds)) {
+      assert.ok(
+        Math.abs(value - expected[key]) < 1,
+        `${name}: ${slot} slot ${key} moved from ${expected[key]} to ${value}`,
+      );
+    }
+  };
+}
+
 export async function runFederationScenarios({ page, baseUrl, club, players, api, evidenceDir }) {
+  const checkAction = tableActionCheck(page);
   const origin = new URL(baseUrl).origin;
   assert.match(new URL(baseUrl).hostname, /^(localhost|127\.0\.0\.1|\[::1\])$/, "Local Vite only");
   const evidence = path.resolve(evidenceDir);
@@ -626,7 +673,7 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
       const controls = [...shell.querySelectorAll(".table-advance button")].map((b) => {
         const r = b.getBoundingClientRect();
         return {
-          label: b.textContent.trim(),
+          label: b.getAttribute("aria-label") ?? b.textContent.trim(),
           x: r.x,
           y: r.y,
           width: r.width,
@@ -1343,8 +1390,11 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
     await expectReturn(toolsToggle, "Native dialog Escape after acceptance");
+    await checkAction("Next candidate");
+    await checkAction("Finish voting", "secondary");
     await page.getByRole("button", { name: "Next candidate", exact: true }).click();
     await expect(page.getByRole("button", { name: "Next candidate", exact: true })).toHaveCount(0);
+    await checkAction("Finish voting", "secondary");
     const accepted = await settled(page, api);
     replay(accepted.current.state);
     assert.deepEqual(
@@ -1574,9 +1624,8 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
     assert.notEqual(activeMode.shadow, "none");
     assert.notEqual(activeMode.border, inactiveMode.border);
     assert.deepEqual(activeMode.size, inactiveMode.size);
-    await expect(page.locator(".federation-shooting-observation")).toHaveText(
-      "Observed multiple shooting",
-    );
+    await expect(page.locator(".table-advance button")).toHaveText(["", ""]);
+    await checkAction("Evaluate Mafia shots");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     assert.equal((await settled(page, api)).current.state.game.shotObservations, undefined);
     const extra = page.getByRole("button", {
@@ -1645,9 +1694,8 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
       await page.keyboard.press("Space");
       await expect(russianMode).toHaveAttribute("aria-pressed", "true");
       assert.equal((await appearance(russianMode)).shadow, activeMode.shadow);
-      await expect(page.locator(".federation-shooting-observation")).toHaveText(
-        "Зафиксирована многократная стрельба",
-      );
+      await expect(page.locator(".table-advance button")).toHaveText(["", ""]);
+      await checkAction("Определить результат выстрелов мафии");
       await expect(shotButton(otherTarget)).toHaveAttribute(
         "aria-description",
         "Дополнительных выстрелов: 1",
@@ -1778,8 +1826,11 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
           exact: true,
         })
         .click();
+      await checkAction("Evaluate Mafia shots");
       await page.getByRole("button", { name: "Evaluate Mafia shots", exact: true }).click();
+      await checkAction("Continue night");
       await page.getByRole("button", { name: "Continue night", exact: true }).click();
+      await checkAction("Skip Don check", "secondary");
       const sheriff = day.players.find((p) => p.role === "sheriff").seat;
       const black = day.players.find((p) => p.role === "mafia").seat;
       // Keep one edge-seat check deterministic: transformed focus must not scroll the table.
@@ -1791,7 +1842,9 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
         page.getByText(`Read back #${donTarget}, then show the result.`, { exact: true }),
       ).toBeVisible();
       row.screenshots.push(await capture(page, `best-${count}-don-readback`, width, height));
+      await checkAction("Proceed to Sheriff check");
       await page.getByRole("button", { name: "Proceed to Sheriff check", exact: true }).click();
+      await checkAction("Skip Sheriff check", "secondary");
       const checkSeat = count === 0 ? victim : black;
       await page
         .getByRole("button", { name: `Sheriff check ${display(day, checkSeat)}`, exact: true })
@@ -1803,7 +1856,9 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
         ),
       ).toBeVisible();
       row.screenshots.push(await capture(page, `best-${count}-sheriff-readback`, width, height));
+      await checkAction("Continue night");
       await page.getByRole("button", { name: "Continue night", exact: true }).click();
+      await checkAction("Record Best Move");
       await page.getByRole("button", { name: "Record Best Move", exact: true }).click();
       const selections = day.players
         .filter((p) => p.seat !== victim)
@@ -1813,6 +1868,8 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
         "Record Best Move",
         "Skip Best Move",
       ]);
+      await checkAction("Record Best Move");
+      await checkAction("Skip Best Move", "secondary");
       await expect(page.locator(".table-stage input, .table-stage select")).toHaveCount(0);
       for (const n of selections) {
         await page
@@ -1832,6 +1889,7 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
       assert.deepEqual((await settled(page, api)).current.state, draft.current.state);
       row.screenshots.push(await capture(page, `best-${count}-selected-draft`, width, height));
       await page.getByRole("button", { name: "Skip Best Move", exact: true }).click();
+      await checkAction("Announce morning");
       const finalized = await saveReplay(page, api, `best-${count}-finalized`, width, height);
       assert.equal(finalized.env.current.state.game.phase, "night-resolution");
       assert.equal(finalized.env.current.state.game.day, 1);

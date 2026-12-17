@@ -120,17 +120,26 @@ describe("federation NightStage", () => {
             : "Назовите все номера 1–10, включая выбывших.",
         ),
       ).toBeNull();
-      await user.click(
-        screen.getByText(
-          locale === "en" ? "Observed multiple shooting" : "Зафиксирована многократная стрельба",
-        ),
-      );
-      expect(screen.queryByRole("dialog")).toBeNull();
-      expect(accepted).not.toHaveBeenCalled();
       const toggle = screen.getByRole("button", {
         name:
           locale === "en" ? "Observed multiple shooting" : "Зафиксирована многократная стрельба",
       });
+      const evaluate = screen.getByRole("button", {
+        name: locale === "en" ? "Evaluate Mafia shots" : "Определить результат выстрелов мафии",
+      });
+      const actions = document.querySelectorAll(".table-advance button");
+      expect(actions).toHaveLength(2);
+      expect(actions[0]).toBe(toggle);
+      expect(actions[1]).toBe(evaluate);
+      for (const action of [toggle, evaluate]) {
+        expect(action.textContent).toBe("");
+        expect(action.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+        expect(action).toHaveAttribute("title", action.getAttribute("aria-label"));
+      }
+      expect(toggle).toHaveAttribute("aria-pressed", "false");
+      await user.click(toggle);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(accepted).not.toHaveBeenCalled();
       expect(toggle).toHaveAttribute("aria-pressed", "true");
       expect(toggle.parentElement?.textContent).toBe(toggle.textContent);
       expect(toggle).not.toHaveAttribute("aria-describedby");
@@ -185,11 +194,7 @@ describe("federation NightStage", () => {
       );
       await user.click(toggle);
       expect(changed.mock.lastCall?.[0].shotObservations).toHaveLength(13);
-      await user.click(
-        screen.getByRole("button", {
-          name: locale === "en" ? "Evaluate Mafia shots" : "Определить результат выстрелов мафии",
-        }),
-      );
+      await user.click(evaluate);
       expect(changed.mock.lastCall?.[0]).toMatchObject({
         phase: "night-mafia-result",
         nightResult: { kind: "miss" },

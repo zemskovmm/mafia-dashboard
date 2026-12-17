@@ -48,6 +48,8 @@ export interface TableSeatView {
   readonly supportCount?: number;
   readonly nominationSelected?: boolean;
   readonly pressed?: boolean;
+  readonly description?: string;
+  readonly overlay?: ReactNode;
   readonly muted?: boolean;
   readonly mafiaShooter?: boolean;
   readonly sheriffHighlight?: boolean;
@@ -72,6 +74,7 @@ interface GameTableProps {
   readonly seatActionLabel?: (seat: TableSeatView) => string;
   readonly seatActionDisabled?: (seat: TableSeatView) => boolean;
   readonly onSeatClick?: (seat: number) => void;
+  readonly seatFocus?: { readonly seat: number; readonly dismiss: () => void };
   readonly onRoleDrawComplete?: (seat: number, id: number) => void;
   readonly onSeatSwipe?: (seat: number) => void;
   readonly onSeatPenalty?: (seat: number) => void;
@@ -84,6 +87,7 @@ interface GameTableProps {
 
 const TABLE_POSITION_COUNT = 10;
 const FIRST_SEAT_ANGLE = 198;
+const seatAngle = (seat: number) => FIRST_SEAT_ANGLE + ((seat - 1) * 360) / TABLE_POSITION_COUNT;
 
 export const GameTable = ({
   seats,
@@ -95,6 +99,7 @@ export const GameTable = ({
   seatActionLabel,
   seatActionDisabled,
   onSeatClick,
+  seatFocus,
   onRoleDrawComplete,
   onSeatSwipe,
   onSeatPenalty,
@@ -125,8 +130,20 @@ export const GameTable = ({
     <section
       className={`table-stage${animateActive ? " has-active-emphasis" : ""}`}
       aria-label={t("game.table")}
+      onClick={(event) => {
+        if (seatFocus && event.target instanceof Element && !event.target.closest("button")) {
+          seatFocus.dismiss();
+        }
+      }}
     >
-      <div className="round-table">
+      <div
+        className="round-table"
+        style={
+          seatFocus
+            ? ({ "--focus-angle": `${seatAngle(seatFocus.seat)}deg` } as CSSProperties)
+            : undefined
+        }
+      >
         <VgpuTableLightingCanvas />
         <div className="table-center">{center}</div>
         {readOnly ? null : (
@@ -139,7 +156,7 @@ export const GameTable = ({
           </div>
         )}
         {seats.map((seat) => {
-          const angle = FIRST_SEAT_ANGLE + ((seat.seat - 1) * 360) / TABLE_POSITION_COUNT;
+          const angle = seatAngle(seat.seat);
           const label =
             seatActionLabel?.(seat) ?? t("table.seat", { seat: seat.seat, name: seat.name });
           const disabled = seatActionDisabled?.(seat) ?? false;
@@ -526,6 +543,7 @@ export const GameTable = ({
                   data-role-dealt={printedFaceDown ? undefined : roleDraw?.dealt}
                   data-role-draw-flip={roleDraw?.request?.id}
                   aria-pressed={seat.pressed ?? seat.nominationSelected}
+                  aria-description={seat.description}
                   style={{ ...departureStyle, touchAction }}
                   data-player-glass={printed ? undefined : "table"}
                   data-card-style={cardPreferences.style}
@@ -544,6 +562,7 @@ export const GameTable = ({
                   }}
                 >
                   {content}
+                  {seat.overlay}
                 </button>
               )}
               {printedFaceDown ? <PlayerCardCaption name={seat.name} /> : null}

@@ -94,15 +94,23 @@ const en = {
   shotsTitle: "Transcribe Mafia shots",
   shotsBody:
     "Tap a target card to assign all eligible shooters, or a numbered shooter control to assign just that shooter. Retap clears that assignment; another target corrects it. All seated targets remain available. An unassigned shooter has no recorded shot.",
+  stripShotsBody:
+    "Choose a shooter in the strip or select All, then tap a target card. Tap again to clear or tap another card to change targets. The reset arrow clears assignments, selects All and exits observation mode. It keeps recorded shots.",
+  focusShotsBody:
+    "Tap a card to reveal its shooters. Choose All or a shooter number to assign a shot. Tap the same choice to clear it. Tap the card again to close the choices without changing shots.",
+  stripObservationBody:
+    "Choose a shooter in the strip or select All. Each tap on a card records a physical shot for the selected shooters. A repeated shot means a miss. The reset arrow clears assignments and exits this mode, but keeps recorded shots.",
+  focusObservationBody:
+    "Tap a card to reveal its shooters without recording a shot. Tap All or a shooter number to record each physical shot. A repeated shot means a miss, even at the same target.",
   observationTitle: "Record physical shot observations",
   observationBody:
     "Observation mode is active. Each tap records another physical shot: a numbered control records one shooter; a target card records all eligible shooters. A further actual shot causes a miss, even at the same target. This is not ordinary transcription correction.",
   observationToggleTitle: "Observation is a separate mode",
   observationToggleBody:
-    "Observed multiple shooting toggles in-place observation mode without recording a shot by itself. Existing assignments remain. Use it only for actual physical observations; ordinary correction does not erase recorded observations.",
+    "Tap the shots passing above the target to turn observation mode on or off. This preserves assignments and records no shot by itself. Use this mode only for shots you observed. Correcting assignments does not erase observations.",
   evaluateTitle: "Evaluate the recorded count",
   evaluateBody:
-    "When the physical shooting count is complete, use Evaluate Mafia shots. Missing, conflicting or actual multiple shots miss. Reading this guide neither records a shot nor evaluates the count.",
+    "When the count is complete, tap the bullseye on the right to evaluate the shots. Missing, conflicting or repeated shots result in a miss. Reading this guide neither records a shot nor evaluates the count.",
   shootingResultTitle: "Review the shooting result",
   shootingResultBody:
     "Review the result already displayed on the table. Use the enabled continuation when required announcements are complete. The guide does not repeat private assignments or start another count.",
@@ -225,15 +233,23 @@ export const tutorialMessages: FeatureMessages<TutorialMessageKey> = {
     shotsTitle: "Запишите выстрелы мафии",
     shotsBody:
       "Нажмите на карточку цели, чтобы назначить всех доступных стрелков, или на номер стрелка для одного назначения. Повторное нажатие убирает назначение; другая цель исправляет его. Доступны все места. Без назначения выстрел не записан.",
+    stripShotsBody:
+      "На панели выберите номер стрелка или «Все» и нажмите на карточку цели. Повторное нажатие снимает назначение, другая карточка меняет цель. Стрелка сброса снимает назначения, выбирает «Все» и выключает режим наблюдения. Записанные выстрелы сохраняются.",
+    focusShotsBody:
+      "Нажмите на карточку цели, чтобы увидеть стрелков. Нажмите «Все» или номер стрелка для назначения выстрела. Повторное нажатие снимает назначение. Нажмите на карточку ещё раз, чтобы скрыть кнопки без изменения выстрелов.",
+    stripObservationBody:
+      "На панели выберите номер стрелка или «Все». Каждое нажатие на карточку записывает фактический выстрел выбранных стрелков. Повторный выстрел означает промах. Стрелка сброса снимает назначения и выключает режим наблюдения, но сохраняет записанные выстрелы.",
+    focusObservationBody:
+      "Нажатие на карточку открывает список стрелков и не записывает выстрел. Нажимайте «Все» или номер стрелка для записи каждого фактического выстрела. Повторный выстрел означает промах даже в ту же цель.",
     observationTitle: "Запишите наблюдаемые выстрелы",
     observationBody:
       "Режим наблюдения включён. Каждое нажатие записывает очередной физический выстрел: номер — одного стрелка, карточка цели — всех доступных. Повторный фактический выстрел означает промах даже в ту же цель. Это не обычное исправление записи.",
     observationToggleTitle: "Наблюдение — отдельный режим",
     observationToggleBody:
-      "Кнопка многократной стрельбы включает и выключает режим наблюдения на столе, сама не записывая выстрел. Назначения сохраняются. Используйте режим только для реальных наблюдений; обычное исправление не стирает их.",
+      "Кнопка с выстрелами над мишенью включает и выключает режим наблюдения. Само нажатие не записывает выстрел и не меняет назначения. Записывайте только фактические выстрелы. Исправление назначений не стирает наблюдения.",
     evaluateTitle: "Определите итог подсчёта",
     evaluateBody:
-      "Закончив физический подсчёт стрельбы, определите результат кнопкой на столе. Отсутствующие, разные или фактические повторные выстрелы дают промах. Подсказки не записывают выстрел и не определяют результат.",
+      "Закончив подсчёт, нажмите кнопку справа с попаданием в центр мишени, чтобы определить результат. Пропущенный выстрел, разные цели или повторный выстрел означают промах. Подсказки не записывают выстрелы и не определяют результат.",
     shootingResultTitle: "Проверьте результат стрельбы",
     shootingResultBody:
       "Проверьте уже показанный на столе результат. Продолжайте доступной кнопкой после обязательных объявлений. Подсказки не повторяют закрытые назначения и не начинают новый подсчёт.",

@@ -300,6 +300,30 @@ describe("essential-screen tutorials", () => {
     },
   );
 
+  it.each(["strip", "focus"] as const)(
+    "teaches the %s controls without changing shots",
+    async (layout) => {
+      const handlers = callbacks();
+      const user = userEvent.setup();
+      renderGame(
+        <GameScreen
+          {...handlers}
+          shootingLayout={layout}
+          hostName="Host"
+          privacyHidden
+          game={beginNight(day())}
+        />,
+      );
+      await user.click(screen.getByRole("button", { name: "Night help" }));
+      const dialog = screen.getByRole("dialog");
+      expect(dialog).toHaveTextContent(
+        layout === "strip" ? "Choose a shooter in the strip" : "Tap a card to reveal",
+      );
+      await finishGuide(user, dialog);
+      for (const handler of Object.values(handlers)) expect(handler).not.toHaveBeenCalled();
+    },
+  );
+
   it.each(["night-don", "night-sheriff"] as const)(
     "keeps %s eligibility including same-night victims and never performs a check",
     async (phase) => {

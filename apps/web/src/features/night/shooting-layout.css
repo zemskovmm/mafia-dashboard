@@ -1,0 +1,218 @@
+.table-stage .round-table > .table-advance:has(> .reset-shot-assignments) {
+  grid-template-columns: repeat(3, minmax(48px, 1fr));
+  min-width: 160px;
+  gap: 8px;
+}
+
+.phase-night-mafia
+  .table-stage
+  .round-table
+  .table-night-center:is([data-shooting-layout="strip"], [data-shooting-layout="focus"]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  width: clamp(212px, 34cqw, 292px);
+}
+
+.table-night-center:has(.focus-choices) > strong {
+  max-width: 100%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.table-stage:has(.focus-choices) .player-seat[aria-pressed="true"] {
+  outline: 2px solid #ffdb95;
+  outline-offset: 3px;
+  box-shadow: 0 0 22px rgb(240 183 91 / 55%);
+}
+
+.focus-choices {
+  display: flex;
+  gap: 6px;
+}
+
+.table-stage .focus-choices > button {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 1px solid #dbbd86a6;
+  border-radius: 50%;
+  color: #fff3dc;
+  background: #14211e;
+  font-size: 0.9rem;
+  font-weight: 700;
+  box-shadow:
+    inset 0 2px 4px #fff8e116,
+    0 5px 16px #0006;
+}
+
+.focus-choices .additional-shot-count {
+  position: absolute;
+  bottom: -3px;
+  left: 50%;
+  translate: -50% 0;
+  padding: 2px 5px;
+  color: #2d1710;
+  border-radius: 10px;
+  background: #ffd49f;
+}
+
+/* Orbit only when the arc clears the cards and the fixed primary action row.
+   On smaller tables keep the choices in flow, without moving either target. */
+@container (min-width: 880px) and (min-height: 880px) {
+  .table-stage .table-night-center:has(.focus-choices) > :is(strong, .table-prompt) {
+    max-width: 33cqmin;
+  }
+  .table-stage .table-night-center:has(.focus-choices) .table-prompt {
+    font-size: clamp(0.65rem, 1.4cqmin, 0.9rem);
+    letter-spacing: 0.06em;
+  }
+  .focus-choices {
+    position: absolute;
+    top: calc(100% - var(--advance-offset) + 12px);
+    left: 50%;
+    width: 0;
+    height: 0;
+  }
+  .table-stage .focus-choices > button {
+    --radius: 23cqmin;
+    --angle: calc(
+      var(--focus-angle) + (var(--index, 0) - var(--middle)) * var(--direction) * 21deg
+    );
+    position: absolute;
+    left: calc(sin(var(--angle)) * var(--radius));
+    top: calc(cos(var(--angle)) * -1 * var(--radius));
+    translate: -50% -50%;
+    width: max(48px, 6.1cqmin);
+    height: max(48px, 6.1cqmin);
+    font-size: clamp(0.9rem, 1.9cqmin, 1.15rem);
+  }
+  .focus-choices > :nth-child(2) {
+    --index: 1;
+  }
+  .focus-choices > :nth-child(3) {
+    --index: 2;
+  }
+  .focus-choices > :nth-child(4) {
+    --index: 3;
+  }
+}
+
+.shooter-strip {
+  display: flex;
+  justify-content: center;
+  flex-basis: 100%;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--table-control-radius);
+  background: rgb(7 17 15 / 82%);
+  box-shadow: inset 0 1px 3px rgb(255 247 218 / 12%);
+}
+
+.table-stage .shooter-strip > button {
+  position: relative;
+  width: clamp(48px, 7cqw, 68px);
+  min-height: 48px;
+  padding: 0 2px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  border-radius: calc(var(--table-control-radius) - 3px);
+}
+
+.table-stage .shooter-strip > button[aria-pressed="true"],
+.table-stage .focus-choices > button.is-selected,
+.table-stage .focus-choices > button:first-child[aria-pressed="true"] {
+  background: #e4be80;
+  border-color: #ffe2af;
+  color: #201910;
+  box-shadow: inset 0 0 0 1px #604d31;
+}
+
+.shooter-strip > button[data-assigned="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  background: currentColor;
+}
+
+.table-stage .player-seat:has(> .shot-marks .is-assigned) {
+  border-color: #e4be80;
+  box-shadow:
+    inset 0 0 20px rgb(216 170 75 / 14%),
+    0 0 14px rgb(216 170 75 / 25%);
+}
+
+.table-stage
+  .player-seat:has(> .shot-marks)
+  :is(.card-index--lower, .printed-player-card__index--lower) {
+  visibility: hidden;
+}
+
+.table-stage .player-seat > .shot-marks {
+  position: absolute;
+  z-index: 4;
+  bottom: 4%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
+  width: max-content;
+  max-width: 100%;
+  border-radius: 6px;
+  font-size: clamp(10px, 1.65cqw, 14px);
+  line-height: 1.15;
+  padding: 2px 3px;
+  color: #f7f4ef;
+  background: rgb(10 15 13 / 86%);
+  pointer-events: none;
+}
+
+.shot-marks > span + span {
+  border-left: 1px solid rgb(255 255 255 / 35%);
+  padding-left: 4px;
+}
+
+/* These decks put the player's name and role along the bottom edge. */
+.table-stage .player-seat:is([data-card-style="heritage"], [data-card-style="noir"]) > .shot-marks {
+  bottom: 37%;
+}
+
+.shot-marks:has(> :nth-child(3)) sup {
+  display: block;
+}
+
+.table-stage
+  .player-seat:has(> .shot-marks > :nth-child(3)):has(.shot-marks sup)
+  > :is(.seat-name, .player-role-icon) {
+  translate: 0 -7px;
+}
+
+.shot-marks .is-assigned {
+  color: #ffda98;
+  font-weight: 700;
+}
+
+.shot-marks .is-assigned:has(sup) {
+  text-decoration: underline;
+}
+
+.shot-marks sup {
+  color: #ffad68;
+  font-size: 0.8em;
+}
+
+@container (max-height: 700px) {
+  .table-stage .table-night-center:has(> .shooter-strip) .table-prompt {
+    display: none;
+  }
+}

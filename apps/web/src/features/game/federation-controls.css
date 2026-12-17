@@ -50,15 +50,6 @@
   min-height: 48px;
   padding: 0.4rem;
 }
-@media (min-width: 540px) {
-  .game-shell.phase-best-move .table-center:has(.federation-best-move) {
-    transform: translate(-50%, -65%);
-  }
-  .game-shell.phase-best-move .table-advance:has(.federation-best-actions) {
-    top: 66%;
-    width: min(210px, 50%);
-  }
-}
 .federation-judge-dialog {
   position: fixed;
   width: min(28rem, calc(100vw - 2rem));

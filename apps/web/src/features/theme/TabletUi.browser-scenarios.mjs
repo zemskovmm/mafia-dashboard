@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { writeFile } from "node:fs/promises";
+import { enterManageSection } from "../../../../../scripts/workspace-menu-paths.mjs";
 import { menu, statisticsFixture, wheelToEnd } from "./GlassScene.host-ui-scenarios.mjs";
 
 // Real App entry/scroll ancestry and durable recovery; only API transport is synthetic.
@@ -315,23 +316,40 @@ export async function verifyTabletUi({ browser, config, url, evidence, results }
             ),
           );
         } else if (phase === "night") {
+          const advanceRow = page.locator(".round-table > .table-advance");
+          await check("shooting-layout-anchor", async () => {
+            const original = await advanceRow.boundingBox();
+            for (const layout of ["focus", "strip", "original"]) {
+              await page.getByRole("button", { name: "Open Manage menu", exact: true }).tap();
+              await enterManageSection(page, "appearance", "en", "tap");
+              await page
+                .getByRole("combobox", { name: "Mafia shooting layout" })
+                .selectOption(layout);
+              await page.getByRole("button", { name: "Close menu", exact: true }).tap();
+              if (layout === "focus") {
+                await page.locator('.seat-anchor[data-seat="8"] > .player-seat').tap();
+                await page.locator(".focus-choices button").first().waitFor();
+              }
+              const bounds = await advanceRow.boundingBox();
+              assert.equal(bounds.y, original.y, `${layout} moved the primary action`);
+              if (layout === "focus") assert.deepEqual(bounds, original);
+            }
+            return original;
+          });
           await check("advance-clearance", async () => {
-            const bounds = await page
-              .locator(".table-advance button")
-              .first()
-              .evaluate((button) => {
-                const a = button.getBoundingClientRect();
-                const conflicts = [
-                  ...document.querySelectorAll(".seat-actions button, .table-night-center"),
-                ].filter((el) => {
-                  const b = el.getBoundingClientRect();
-                  return (
-                    Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
-                    Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
-                  );
-                });
-                return { rect: a.toJSON(), conflicts: conflicts.length };
+            const bounds = await advanceRow.evaluate((row) => {
+              const a = row.getBoundingClientRect();
+              const conflicts = [
+                ...document.querySelectorAll(".seat-actions button, .table-night-center"),
+              ].filter((el) => {
+                const b = el.getBoundingClientRect();
+                return (
+                  Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+                  Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1
+                );
               });
+              return { rect: a.toJSON(), conflicts: conflicts.length };
+            });
             assert.equal(bounds.conflicts, 0, JSON.stringify(bounds));
             return bounds;
           });
@@ -348,7 +366,7 @@ export async function verifyTabletUi({ browser, config, url, evidence, results }
               "+1",
             );
           });
-          await page.locator(".table-advance button").click();
+          await page.getByRole("button", { name: "Evaluate Mafia shots", exact: true }).click();
           await page.locator(".phase-night-mafia-result").waitFor();
           await page.locator(".table-advance button").click();
           for (const role of ["don", "sheriff"]) {

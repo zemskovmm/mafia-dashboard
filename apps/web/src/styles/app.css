@@ -1221,10 +1221,10 @@ h2 {
 .table-advance {
   position: absolute;
   z-index: 4;
-  top: 75%;
+  top: calc(50% + var(--advance-offset));
   left: 50%;
-  width: min(210px, 34%);
-  transform: translate(-50%, -50%);
+  width: var(--advance-width, 210px);
+  transform: translateX(-50%);
 }
 .table-advance > button,
 .table-advance-options > button:first-child {
@@ -1250,11 +1250,34 @@ h2 {
     box-shadow 160ms ease,
     opacity 160ms ease;
 }
-.game-shell.phase-day .table-advance {
-  top: 66%;
+/* Keep the first action anchored even when only the second one is present. */
+.round-table > .table-advance {
+  --advance-hover-offset: 0px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: 48px;
+  gap: 12px;
 }
-.game-shell.phase-voting .table-advance {
-  top: calc(75% - 28px);
+.round-table > .table-advance:has(> .federation-shooting-observation) {
+  grid-template-columns: repeat(2, minmax(48px, 1fr));
+}
+.round-table .table-advance > .table-advance-options,
+.round-table .table-advance > .federation-shooting-observation {
+  display: contents;
+}
+.round-table .table-advance:has(> .federation-shooting-observation) button {
+  display: grid;
+  place-items: center;
+}
+.round-table .table-advance button {
+  min-width: 0;
+  min-height: 48px;
+  padding: 2px 6px;
+  line-height: 1.15;
+}
+.round-table .table-advance-secondary,
+.round-table .table-advance-options > button:last-child {
+  grid-row: 2;
 }
 .table-advance > button:hover:not(:disabled),
 .table-advance-options > button:first-child:hover:not(:disabled) {
@@ -1265,7 +1288,7 @@ h2 {
     inset 0 1px 0 rgb(255 255 255 / 24%),
     0 14px 34px rgb(0 0 0 / 48%),
     0 0 28px rgb(var(--accent-rgb) / 26%);
-  transform: translateY(-2px);
+  transform: translateY(var(--advance-hover-offset, -2px));
 }
 .table-advance > button:disabled,
 .table-advance-options > button:first-child:disabled {
@@ -1352,7 +1375,6 @@ h2 {
 .table-vote-center:has(> .voting-candidate-identity) {
   /* Keep the count clear when the scrollable identity uses all three lines. */
   gap: 4px;
-  transform: translateY(-24px);
 }
 .table-vote-center > .voting-candidate-identity {
   max-height: 3.45em;
@@ -2006,23 +2028,9 @@ button.player-seat.is-voting-highlight::after,
   font-weight: 700;
   line-height: 1.1;
 }
-.game-shell:is(
-    .phase-night-mafia,
-    .phase-night-don,
-    .phase-night-don-result,
-    .phase-night-sheriff,
-    .phase-night-sheriff-result
-  )
-  .table-advance {
-  top: 64%;
-}
 .table-stage .player-seat.is-voting-candidate {
   /* Leave room between adjacent cards when every voter is enlarged. */
   translate: 0 -4px;
-}
-.game-shell.phase-night-mafia .table-night-center {
-  /* Reserve the fixed-height action between observation and lower shooting rows. */
-  transform: translateY(-20px);
 }
 @media (prefers-reduced-transparency: reduce) {
   .seat-actions button:is(.is-selected, .has-additional-shots) {
@@ -3684,17 +3692,6 @@ button.player-seat.is-voting-highlight::after,
     .seat-actions:has(> .shooter-button:nth-child(3)) {
     transform: translateX(calc(-50% - 8px));
   }
-  /* Keep all three ballot actions between the candidate and the lower seat controls. */
-  .game-shell.phase-voting .round-table:has(.voting-candidate-identity) .table-advance {
-    top: calc(75% - 34px);
-  }
-
-  .game-shell.phase-voting
-    .round-table:has(.voting-candidate-identity)
-    .table-advance-options
-    > button:first-child {
-    min-height: 48px;
-  }
   .table-layout-shell .seat-anchor {
     top: 50%;
   }
@@ -3707,18 +3704,7 @@ button.player-seat.is-voting-highlight::after,
       calc((100cqw - clamp(88px, 9vw, 126px)) / 2)
     );
   }
-  /* A full three-line nickname and vote count must clear both ballot buttons,
-     including just above the short-container breakpoint. */
-  .table-vote-center:has(> .voting-candidate-identity) {
-    transform: translateY(-56px);
-  }
   @container (max-height: 700px) {
-    .table-vote-center:has(> .voting-candidate-identity) {
-      transform: translateY(-56px);
-    }
-    .game-shell.phase-voting .round-table:has(.voting-candidate-identity) .table-advance {
-      top: calc(75% - 42px);
-    }
     .table-card {
       /* sin(36deg) gives the seat step; reserve 48px actions + 5px gap + 6px clearance. */
       height: min(108px, calc(var(--table-radius) * 0.587785 - 59px));
@@ -3806,11 +3792,6 @@ button.player-seat.is-voting-highlight::after,
     height: 220px;
   }
   @media (max-height: 800px) {
-    /* Reserve the full three-line candidate identity on short laptop ballots,
-       including either side of the 700px table-container breakpoint. */
-    .table-vote-center:has(> .voting-candidate-identity) {
-      transform: translateY(-88px);
-    }
     /* A multi-nominee panel grows; keep the compact video's controls within the rail. */
     .live-side-panel.has-live-utilities:has(.nomination-panel li:nth-child(2))
       .youtube-dock.is-compact:not(.is-expanded)
@@ -4367,11 +4348,11 @@ html:-webkit-full-screen #root {
     transform: translateX(calc(-50% + 8px));
   }
   .game-shell.phase-night-mafia .seat-anchor[data-seat="1"] .seat-actions:has(> .shooter-button) {
-    left: 0;
+    left: var(--shooter-inset);
     transform: none;
   }
   .game-shell.phase-night-mafia .seat-anchor[data-seat="10"] .seat-actions:has(> .shooter-button) {
-    right: 0;
+    right: var(--shooter-inset);
     left: auto;
     transform: none;
   }
@@ -4399,12 +4380,74 @@ html:-webkit-full-screen #root {
     width: 190px;
     height: 190px;
   }
-  .game-shell.phase-night-mafia .table-advance {
-    /* Clear the observed-shooting toggle; side columns leave this center free. */
-    top: 71%;
+  .table-layout-shell .round-table {
+    --card-lift: 14px;
+    --advance-width: clamp(120px, 40cqw - 112px, 188px);
+    /* Seats 1 and 10 sit 18deg off center. Keep their 48px columns at least
+       5px outside the progression buttons, even on a short ellipse. */
+    --shooter-inset: min(
+      0px,
+      sin(18deg) * var(--portrait-radius-x) + var(--portrait-width) / 2 - 53px -
+        var(--advance-width) / 2
+    );
   }
-  .game-shell.phase-night-mafia .table-night-center {
-    transform: none;
+  @container (max-height: 700px) {
+    /* Leave room for the assignment count and a second line of ballot status. */
+    .table-layout-shell .round-table {
+      --card-height-limit: 16cqh;
+    }
+    @media (max-width: 999px) {
+      /* Stagger the two central rows without covering the side columns. */
+      .table-layout-shell .round-table {
+        --card-height-limit: 13.75cqh;
+      }
+      .game-shell.phase-night-mafia
+        .seat-anchor[data-seat="5"]
+        .seat-actions:has(> .shooter-button:nth-child(3)) {
+        top: calc(100% + 5px);
+        transform: translateX(calc(-50% + 32px));
+      }
+      .game-shell.phase-night-mafia
+        .seat-anchor[data-seat="6"]
+        .seat-actions:has(> .shooter-button:nth-child(3)) {
+        top: calc(100% + 58px);
+        transform: translateX(calc(-50% - 18px));
+      }
+      .phase-night-mafia .round-table .table-night-center > :is(strong, .table-prompt) {
+        font-size: 0.64rem;
+        letter-spacing: normal;
+      }
+    }
+  }
+  @media (max-width: 999px) {
+    .round-table .table-advance button {
+      padding-inline: 3px;
+      font-size: 0.72rem;
+      letter-spacing: normal;
+    }
+  }
+  @container (max-height: 600px) {
+    .phase-night-mafia .round-table .table-night-center {
+      white-space: nowrap;
+      margin-bottom: -2px;
+    }
+    .round-table .table-night-center > .table-prompt {
+      letter-spacing: normal;
+    }
+    .round-table :is(.table-vote-center, .table-check-center) {
+      width: 240px;
+      gap: 2px;
+    }
+    .round-table .table-vote-center > .voting-candidate-identity {
+      max-height: 1.15em;
+    }
+    .round-table .federation-skip-center {
+      width: 290px;
+      margin-bottom: -6px;
+    }
+    .round-table .federation-skip-center > .table-prompt {
+      justify-self: center;
+    }
   }
   .table-vote-center,
   .table-night-center,
@@ -4426,12 +4469,6 @@ html:-webkit-full-screen #root {
     font-size: 1.64rem;
     /* Long names remain keyboard-scrollable without covering the upper seat actions. */
     max-height: 2.3em;
-  }
-  .table-vote-center:has(> .voting-candidate-identity) {
-    transform: translateY(-72px);
-  }
-  .game-shell.phase-voting .round-table:has(.voting-candidate-identity) .table-advance {
-    top: calc(75% - 60px);
   }
   .timer-panel,
   .nomination-panel {
@@ -4783,6 +4820,12 @@ html:-webkit-full-screen #root {
     min-height: 0;
     margin: 0;
   }
+  /* The utility panels follow the Table outside this grid. Use their empty
+     tracks for the cards and the two action rows on portrait tablets. */
+  .table-layout-shell :is(.host-view-table, .role-draw-screen) .live-layout {
+    grid-template-rows: minmax(0, 1fr);
+    height: calc(100dvh - var(--s6p-content-top) - var(--s6p-edge));
+  }
   .table-workspace,
   .table-layout-shell .table-workspace {
     display: grid;
@@ -4836,12 +4879,12 @@ html:-webkit-full-screen #root {
   }
   .table-advance {
     position: absolute;
-    top: 75%;
+    top: calc(50% + var(--advance-offset));
     left: 50%;
     grid-column: auto;
-    width: min(190px, 34%);
+    width: var(--advance-width, 210px);
     margin: 0;
-    transform: translate(-50%, -50%);
+    transform: translateX(-50%);
   }
   .table-center::before {
     display: block;
@@ -5655,11 +5698,59 @@ html:-webkit-full-screen #root {
     container-type: size;
   }
   .table-layout-shell .round-table {
-    --portrait-width: min(126px, 13.5cqw, 17cqh);
+    --portrait-width: min(126px, 13.5cqw, var(--card-height-limit, 17cqh));
     --portrait-height: calc(var(--portrait-width) * 1.4);
     --portrait-side-offset: calc(var(--portrait-height) * 1.23);
     --portrait-radius-x: calc((100cqw - var(--portrait-width) * 1.2 - 10px) / 2);
     --portrait-radius-y: calc((100cqh - var(--portrait-height) * 1.2 - 12px) / 1.902);
+    /* Reserve two 48px actions, their gap and clearance above the lower cards. */
+    --advance-offset: min(
+      84px,
+      50cqh - var(--portrait-height) * 1.2 - 124px - var(--card-lift, 0px)
+    );
+  }
+  .round-table > .table-center:has(+ .table-advance:not(:empty)):not(:has(.manual-role-menu)) {
+    top: auto;
+    bottom: calc(50% - var(--advance-offset) + 12px);
+    grid-template-columns: minmax(0, 1fr);
+    height: auto;
+    transform: translateX(-50%);
+  }
+  @container (max-height: 700px) {
+    @media (min-width: 1000px) {
+      /* Face-up seats need no extra caption clearance above their controls. */
+      .game-shell.phase-night-mafia
+        .seat-anchor:is([data-seat="5"], [data-seat="6"]):not(:has(.player-seat-caption))
+        > .seat-actions {
+        top: calc(100% + 5px);
+      }
+    }
+    .round-table .table-vote-center:not(:has(.voting-candidate-identity)) {
+      gap: 2px;
+    }
+    .phase-night-mafia .round-table .table-night-center {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      width: 290px;
+      gap: 5px;
+    }
+    .round-table .table-night-center > .table-prompt {
+      font-size: 0.62rem;
+    }
+    .round-table .table-night-center > strong {
+      font-size: 0.78rem;
+    }
+
+    .round-table .secret-result {
+      padding: 4px;
+      margin: 0;
+      font-size: 1rem;
+    }
+    .round-table .federation-skip-explanation {
+      max-height: 48px;
+    }
   }
   .table-layout-shell .round-table:has(.seat-actions) {
     --portrait-side-offset: max(
@@ -5697,6 +5788,14 @@ html:-webkit-full-screen #root {
 @media (max-width: 539px), (max-width: 760px) and (orientation: landscape) {
   .table-stage .round-table {
     row-gap: 34px;
+  }
+  .round-table > .table-center:has(+ .table-advance:not(:empty)):not(:has(.manual-role-menu)) {
+    height: 180px;
+    overflow-y: auto;
+    align-items: safe center;
+  }
+  .round-table .table-center > :is(.table-night-center, .table-vote-center, .table-check-center) {
+    width: min(270px, 100%);
   }
   .table-stage .seat-anchor {
     width: min(126px, 100%);

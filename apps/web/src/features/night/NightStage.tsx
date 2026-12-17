@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useContext, useState, type CSSProperties } from "react";
+import { RotateCcw } from "lucide-react";
 import {
   applyGameEvent,
   completeMafiaShots,
@@ -21,13 +22,17 @@ import {
 import type { CanonicalGameEventDraft, GameState, NightShotResult } from "@mafia/game-domain";
 import { useMessages } from "../../i18n/I18nProvider.js";
 import { nightMessages } from "../../i18n/messages/night.js";
-import { NightShootingObservation } from "./NightShootingObservation.js";
-import { HostBoard } from "../game/HostBoard.js";
+import { NightShootingObservation, ShotTargetIcon } from "./NightShootingObservation.js";
+import type { ShootingLayout } from "./shooting-layout.js";
+import type { TableSeatView } from "../table/GameTable.js";
+import "./shooting-layout.css";
+import { HostBoard, HostPresentationContext } from "../game/HostBoard.js";
 import { LiquidCardGlass } from "../theme/LiquidCardGlass.js";
 import { usePlayerDisplayName } from "../players/player-display.js";
 
 interface NightStageProps {
   readonly game: GameState;
+  readonly shootingLayout?: ShootingLayout;
   readonly onGameChange: (game: GameState) => void;
   readonly onEvent: (type: string, payload: Record<string, unknown>) => void;
   readonly onAcceptedEvent?: (event: CanonicalGameEventDraft) => void;
@@ -39,6 +44,7 @@ interface NightStageProps {
 
 export const NightStage = ({
   game,
+  shootingLayout = "original",
   onGameChange,
   onEvent,
   onAcceptedEvent,
@@ -46,10 +52,13 @@ export const NightStage = ({
   onSeatPenalty,
 }: NightStageProps) => {
   const { t } = useMessages(nightMessages);
+  const { view, ledger } = useContext(HostPresentationContext);
   const displayName = usePlayerDisplayName();
   const tableHostName = hostName ?? t("night.host");
   // Scope the transient mode to this shooting night; retained facts live in the domain.
   const [observationNight, setObservationNight] = useState<number | null>(null);
+  const [shooter, setShooter] = useState<number | null>(null);
+  const [focusedSeat, setFocusedSeat] = useState<number | null>(null);
   const observingShots = observationNight === game.day;
   const activePlayers = game.players.filter(({ status }) => status === "active");
   const donEligible = isNightCheckEligible(game, "don");
@@ -94,9 +103,36 @@ export const NightStage = ({
   };
 
   if (game.phase === "night-mafia") {
+    const onTable = view === "table" || ledger === null;
+    const layout = onTable ? shootingLayout : "original";
+    const strip = layout === "strip";
+    const focus = layout === "focus";
+    const observation = (
+      <NightShootingObservation
+        active={observingShots}
+        iconOnly={onTable}
+        onToggle={() => setObservationNight(observingShots ? null : game.day)}
+      />
+    );
+    const evaluateLabel = t("night.evaluateShots");
     const shooters = activePlayers
       .filter(({ team }) => team === "black")
-      .sort((left, right) => left.seat - right.seat);
+      .map((player) => player.seat)
+      .sort((left, right) => left - right);
+    const selectedShooter =
+      strip && shooter !== null && shooters.includes(shooter) ? shooter : null;
+    const assigned = shooters.filter((seat) => game.shotAssignments[seat] !== undefined).length;
+    const resetAssignments = () => {
+      setObservationNight(null);
+      setShooter(null);
+      // Only provisional, eligible assignments are editable. Observations are accepted facts.
+      let next = game;
+      for (const seat of shooters) {
+        const target = game.shotAssignments[seat];
+        if (target !== undefined) next = toggleMafiaShot(next, seat, target);
+      }
+      if (next !== game) onGameChange(next);
+    };
     const observe = (targetSeat: number, shooterSeats: readonly number[]) => {
       if (shooterSeats.length === 0) return;
       const observations = shooterSeats.map((shooterSeat) => ({ shooterSeat, targetSeat }));
@@ -113,122 +149,211 @@ export const NightStage = ({
         onEvent("mafia.shots-observed", { shotAssignments: game.shotAssignments, observations });
       }
     };
+    const act = (target: number, source: number | null) => {
+      if (observingShots) observe(target, source === null ? shooters : [source]);
+      else if (source === null) onGameChange(toggleAllMafiaShotsForTarget(game, target));
+      else onGameChange(toggleMafiaShot(game, source, target));
+    };
+    const actionLabel = (target: TableSeatView, source: number | null) => {
+      if (source === null) {
+        const allAssigned = shooters.every((seat) => game.shotAssignments[seat] === target.seat);
+        return t(
+          observingShots
+            ? "night.observeAllShots"
+            : allAssigned
+              ? "night.removeAllShots"
+              : "night.assignAllShots",
+          { name: target.name },
+        );
+      }
+      return t(
+        observingShots
+          ? "night.observeShooter"
+          : game.shotAssignments[source] === target.seat
+            ? "night.removeShooter"
+            : "night.assignShooter",
+        { shooter: source, target: target.name },
+      );
+    };
+    const extraCount = (source: number, target: number) =>
+      game.shotObservations?.filter(
+        (shot) => shot.additional && shot.shooterSeat === source && shot.targetSeat === target,
+      ).length ?? 0;
+    const shotFeedback = (target: number) => {
+      const marks = shooters
+        .map((seat) => ({
+          seat,
+          selected: game.shotAssignments[seat] === target,
+          count: extraCount(seat, target),
+        }))
+        .filter((mark) => mark.selected || mark.count);
+      if (!marks.length) return {};
+      const description = marks
+        .flatMap(({ seat, selected, count }) => [
+          ...(selected ? [t("night.assignedShooter", { shooter: seat })] : []),
+          ...(count ? [t("night.extraByShooter", { shooter: seat, count })] : []),
+        ])
+        .join(". ");
+      return {
+        description,
+        overlay: (
+          <span className="shot-marks" aria-hidden="true" title={description}>
+            {marks.map(({ seat, selected, count }) => (
+              <span key={seat} className={selected ? "is-assigned" : undefined}>
+                {seat}
+                {count > 0 && <sup>+{count}</sup>}
+              </span>
+            ))}
+          </span>
+        ),
+      };
+    };
+    const shooterButtons = (target: TableSeatView) =>
+      shooters.map((source) => {
+        const selected = game.shotAssignments[source] === target.seat;
+        const additionalShots = extraCount(source, target.seat);
+        return (
+          <button
+            type="button"
+            key={source}
+            className={`shooter-button${selected ? " is-selected" : ""}${additionalShots > 0 ? " has-additional-shots" : ""}`}
+            aria-pressed={selected || (observingShots && additionalShots > 0)}
+            aria-description={
+              additionalShots > 0
+                ? t("night.additionalShots", { count: additionalShots })
+                : undefined
+            }
+            aria-label={actionLabel(target, source)}
+            onClick={() => act(target.seat, source)}
+          >
+            #{source}
+            {additionalShots > 0 && (
+              <span className="additional-shot-count" aria-hidden="true">
+                +{additionalShots}
+              </span>
+            )}
+          </button>
+        );
+      });
+    const seats = game.players.map((player) => ({
+      playerId: player.id,
+      ...player,
+      name: displayName(player),
+      mafiaShooter: player.status === "active" && player.team === "black",
+      pressed: focus ? focusedSeat === player.seat : undefined,
+      ...(layout === "original" ? {} : shotFeedback(player.seat)),
+    }));
+    const target = focus ? seats.find(({ seat }) => seat === focusedSeat) : undefined;
+    const count = t("night.shotsAssigned", { assigned, shooters: shooters.length });
+    const chooseShooters = (seat: TableSeatView) => t("night.chooseShooters", { name: seat.name });
     return (
       <HostBoard
         mafiaShooting
         hostName={tableHostName}
         privacyHidden={false}
         onSeatPenalty={onSeatPenalty}
-        seats={game.players.map((player) => ({
-          playerId: player.id,
-          ...player,
-          name: displayName(player),
-          mafiaShooter: player.status === "active" && player.team === "black",
-        }))}
-        seatActionLabel={(seat) =>
-          observingShots
-            ? t("night.observeAllShots", { name: seat.name })
-            : shooters.every(
-                  ({ seat: shooterSeat }) => game.shotAssignments[shooterSeat] === seat.seat,
-                )
-              ? t("night.removeAllShots", { name: seat.name })
-              : t("night.assignAllShots", { name: seat.name })
-        }
-        onSeatClick={(targetSeat) =>
-          observingShots
-            ? observe(
-                targetSeat,
-                shooters.map((p) => p.seat),
-              )
-            : onGameChange(toggleAllMafiaShotsForTarget(game, targetSeat))
-        }
-        renderSeatActions={(target) =>
-          shooters.map((shooter) => {
-            const assignedTarget = game.shotAssignments[shooter.seat];
-            const selected = assignedTarget === target.seat;
-            const additionalShots =
-              game.shotObservations?.filter(
-                (shot) =>
-                  shot.additional &&
-                  shot.shooterSeat === shooter.seat &&
-                  shot.targetSeat === target.seat,
-              ).length ?? 0;
-            return (
-              <button
-                type="button"
-                key={shooter.seat}
-                className={`shooter-button${selected ? " is-selected" : ""}${additionalShots > 0 ? " has-additional-shots" : ""}`}
-                aria-pressed={selected || (observingShots && additionalShots > 0)}
-                aria-description={
-                  additionalShots > 0
-                    ? t("night.additionalShots", { count: additionalShots })
-                    : undefined
-                }
-                aria-label={t(
-                  observingShots
-                    ? "night.observeShooter"
-                    : selected
-                      ? "night.removeShooter"
-                      : "night.assignShooter",
-                  {
-                    shooter: shooter.seat,
-                    target: target.name,
-                  },
-                )}
-                onClick={() => {
-                  if (observingShots) observe(target.seat, [shooter.seat]);
-                  else onGameChange(toggleMafiaShot(game, shooter.seat, target.seat));
-                }}
-              >
-                #{shooter.seat}
-                {additionalShots > 0 ? (
-                  <span className="additional-shot-count" aria-hidden="true">
-                    +{additionalShots}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })
-        }
+        seats={seats}
+        seatFocus={target && { seat: target.seat, dismiss: () => setFocusedSeat(null) }}
+        seatActionLabel={focus ? chooseShooters : (seat) => actionLabel(seat, selectedShooter)}
+        onSeatClick={(seat) => {
+          if (focus) setFocusedSeat(seat === focusedSeat ? null : seat);
+          else act(seat, selectedShooter);
+        }}
+        renderSeatActions={layout === "original" ? shooterButtons : undefined}
         center={
-          <div className="table-night-center">
-            <span className="table-prompt">{t("night.mafiaShots")}</span>
-            <strong>
-              {t("night.shotsAssigned", {
-                assigned: Object.keys(game.shotAssignments).length,
-                shooters: shooters.length,
-              })}
-            </strong>
-            {
-              <NightShootingObservation
-                active={observingShots}
-                onToggle={() => setObservationNight(observingShots ? null : game.day)}
-              />
-            }
+          <div className="table-night-center" data-shooting-layout={layout}>
+            <span className="table-prompt">{target ? count : t("night.mafiaShots")}</span>
+            <strong>{target ? `#${target.seat} ${target.name}` : count}</strong>
+            {target && (
+              <div
+                className="focus-choices"
+                role="group"
+                aria-label={chooseShooters(target)}
+                style={
+                  {
+                    "--middle": shooters.length / 2,
+                    // Read left to right at the ends, top to bottom along the sides.
+                    "--direction": target.seat <= 4 || target.seat === 10 ? -1 : 1,
+                  } as CSSProperties
+                }
+              >
+                <button
+                  type="button"
+                  aria-label={actionLabel(target, null)}
+                  aria-pressed={shooters.every(
+                    (seat) => game.shotAssignments[seat] === target.seat,
+                  )}
+                  onClick={() => act(target.seat, null)}
+                >
+                  {t("night.all")}
+                </button>
+                {shooterButtons(target)}
+              </div>
+            )}
+            {strip && (
+              <div className="shooter-strip" role="group" aria-label={t("night.layout.strip")}>
+                {[null, ...shooters].map((seat) => (
+                  <button
+                    type="button"
+                    key={seat ?? "all"}
+                    aria-label={
+                      seat === null
+                        ? t("night.selectAll")
+                        : t("night.selectShooter", { shooter: seat })
+                    }
+                    aria-pressed={selectedShooter === seat}
+                    data-assigned={seat !== null && game.shotAssignments[seat] !== undefined}
+                    onClick={() => setShooter(seat)}
+                  >
+                    {seat === null ? t("night.all") : `#${seat}`}
+                  </button>
+                ))}
+              </div>
+            )}
+            {!onTable && observation}
           </div>
         }
         advance={
-          <button
-            type="button"
-            onClick={() => {
-              const resolution = resolveMafiaShots(game);
-              if (onAcceptedEvent !== undefined) {
-                onAcceptedEvent({
-                  type: "mafia.shots-resolved",
-                  payload: { shots: resolution.secretShots, result: resolution.result },
-                });
-              } else {
-                onEvent("mafia.shots-resolved", {
-                  shots: resolution.secretShots,
-                  result: resolution.result,
-                  day: game.day,
-                });
-                onGameChange(resolution.game);
-              }
-            }}
-          >
-            {t("night.evaluateShots")}
-          </button>
+          <>
+            {strip && (
+              <button
+                type="button"
+                className="reset-shot-assignments"
+                aria-label={t("night.resetAssignments")}
+                aria-description={t("night.resetHint")}
+                title={t("night.resetHint")}
+                disabled={!assigned && !observingShots && selectedShooter === null}
+                onClick={resetAssignments}
+              >
+                <RotateCcw aria-hidden="true" size={27} />
+              </button>
+            )}
+            {onTable && observation}
+            <button
+              type="button"
+              className="evaluate-mafia-shots"
+              aria-label={onTable ? evaluateLabel : undefined}
+              title={onTable ? evaluateLabel : undefined}
+              onClick={() => {
+                const resolution = resolveMafiaShots(game);
+                if (onAcceptedEvent !== undefined) {
+                  onAcceptedEvent({
+                    type: "mafia.shots-resolved",
+                    payload: { shots: resolution.secretShots, result: resolution.result },
+                  });
+                } else {
+                  onEvent("mafia.shots-resolved", {
+                    shots: resolution.secretShots,
+                    result: resolution.result,
+                    day: game.day,
+                  });
+                  onGameChange(resolution.game);
+                }
+              }}
+            >
+              {onTable ? <ShotTargetIcon variant="hit" /> : evaluateLabel}
+            </button>
+          </>
         }
       />
     );

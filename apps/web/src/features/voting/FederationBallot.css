@@ -5,11 +5,12 @@
   min-height: 0;
 }
 
-.federation-ballot-workspace > .table-stage {
-  min-height: 100%;
-}
-.game-shell.phase-voting .federation-ballot-workspace .table-vote-center:has(> [role="alert"]) {
-  transform: translateY(-24px);
+/* Ballot tools follow the phone grid in normal flow. Including their height
+   in the stage would recenter the table whenever the tools appear. */
+@media (min-width: 540px) and (orientation: portrait), (min-width: 761px) {
+  .federation-ballot-workspace > .table-stage {
+    min-height: 100%;
+  }
 }
 
 /* Judge tools scroll independently; never move the live table or STOP. */
@@ -23,10 +24,6 @@
   min-height: 48px;
   padding: 4px;
   font-size: 0.85rem;
-}
-
-.federation-skip-center {
-  transform: translateY(-16px);
 }
 
 .federation-skip-explanation {
@@ -87,13 +84,6 @@
   align-items: center;
   min-height: 48px;
   gap: 12px;
-}
-
-@media (max-width: 900px) {
-  /* Long Russian dispute status must clear the live-call control in portrait. */
-  .federation-ballot-workspace .table-vote-center {
-    transform: translateY(-24px);
-  }
 }
 
 @media (max-width: 600px) {

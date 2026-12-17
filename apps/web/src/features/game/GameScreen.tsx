@@ -25,6 +25,7 @@ import { FederationBestMoveStage } from "./FederationBestMoveStage.js";
 import { RulesBookHost } from "../rules/RulesBookHost.js";
 import type { RuleReferenceId } from "../rules/rule-references.js";
 import { NightStage } from "../night/NightStage.js";
+import type { ShootingLayout } from "../night/shooting-layout.js";
 import { MafiaNightEntrance } from "../night/MafiaNightEntrance.js";
 import { usePlayerDisplayName } from "../players/player-display.js";
 import { HostBoard, HostPresentationContext } from "./HostBoard.js";
@@ -47,6 +48,7 @@ interface GameScreenProps {
   readonly game: GameState;
   readonly mafiaNightEntryId?: string;
   readonly hostView?: HostView;
+  readonly shootingLayout?: ShootingLayout;
   readonly phaseControlsTarget?: HTMLDivElement | null;
   readonly onHostViewChange?: (view: HostView) => void;
   readonly historyFrames?: readonly ReplayFrame[];
@@ -148,6 +150,7 @@ export const GameScreen = ({
   game,
   mafiaNightEntryId,
   hostView = "table",
+  shootingLayout = "original",
   phaseControlsTarget = null,
   onHostViewChange = () => undefined,
   historyFrames,
@@ -537,6 +540,7 @@ export const GameScreen = ({
         : true;
   const tutorialContext = JSON.stringify([
     hostView,
+    shootingLayout,
     game.players.map(({ id }) => id),
     game.phase,
     game.day,
@@ -602,6 +606,7 @@ export const GameScreen = ({
                   <GameTutorial
                     key={tutorialContext}
                     hostView={hostView}
+                    shootingLayout={shootingLayout}
                     phase={isSkippedCarCrash(game) ? "car-crash-skipped" : game.phase}
                     advanceLabel={game.phase === "car-crash" ? tieAdvanceLabel : dayAdvanceLabel}
                     nominationAvailable={currentPlayer !== undefined}
@@ -744,6 +749,7 @@ export const GameScreen = ({
                   />
                 ) : game.phase.startsWith("night-") ? (
                   <NightStage
+                    shootingLayout={shootingLayout}
                     onSeatPenalty={openPenalty}
                     game={game}
                     hostName={hostName}

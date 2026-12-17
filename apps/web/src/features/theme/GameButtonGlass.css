@@ -19,6 +19,7 @@
   ):not(
     .player-seat,
     .nomination-row-target,
+    .focus-choices > :where(button),
     .is-selected,
     .has-additional-shots,
     [aria-pressed="true"]
@@ -81,6 +82,7 @@
     ):not(
       .player-seat,
       .nomination-row-target,
+      .focus-choices > :where(button),
       .is-selected,
       .has-additional-shots,
       [aria-pressed="true"]
