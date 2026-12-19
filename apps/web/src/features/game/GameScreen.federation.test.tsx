@@ -575,8 +575,8 @@ describe("federation GameScreen table shortcuts", () => {
       const changed = vi.fn();
       const headings =
         locale === "en"
-          ? ["Night one · Mafia agreement", "Night one · Sheriff greeting", "Zero round"]
-          : ["Первая ночь · договорка мафии", "Первая ночь · приветствие Шерифа", "Нулевой круг"];
+          ? ["Mafia agreement", "Sheriff greeting", "Zero round"]
+          : ["Договорка мафии", "Приветствие Шерифа", "Нулевой круг"];
       const buttons =
         locale === "en"
           ? ["Mafia asleep", "Begin round zero"]
@@ -587,7 +587,10 @@ describe("federation GameScreen table shortcuts", () => {
         </I18nProvider>,
       );
       for (let i = 0; i < 2; i += 1) {
-        expect(screen.getByRole("heading", { level: 1, name: headings[i] })).toBeInTheDocument();
+        expect(
+          screen.getByRole("heading", { level: 1, name: locale === "en" ? "Night 1" : "Ночь 1" }),
+        ).toBeInTheDocument();
+        expect(document.querySelector(".table-prompt")).toHaveTextContent(headings[i]!);
         expect(document.querySelector(".game-shell")).toHaveClass("is-table-cycle-night");
         expect(document.querySelector(".table-center")).not.toHaveTextContent(/masked|маск/i);
         if (i === 1)

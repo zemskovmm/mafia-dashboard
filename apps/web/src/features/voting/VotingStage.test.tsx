@@ -193,6 +193,9 @@ const FederationHarness = ({
   );
 };
 
+const collectiveCard = (seat: number) =>
+  screen.getByRole("button", { name: `Vote as Player ${seat} to eliminate all car-crash players` });
+
 const federationState = (): GameState =>
   JSON.parse(screen.getByTestId("federation-state").textContent!) as GameState;
 
@@ -368,7 +371,7 @@ describe("Federation voting", () => {
       });
       render(<FederationHarness initial={decision} />);
       expect(federationState().phase).toBe("car-crash-decision");
-      expect(screen.getByLabelText("Lift vote for #1 · Player 1")).toBeEnabled();
+      expect(collectiveCard(1)).toBeEnabled();
       const before = federationState();
       await readRuling(
         "How many votes are needed?",
@@ -398,10 +401,7 @@ describe("Federation voting", () => {
       expect(screen.queryByRole("button", { name: "Skip voting" })).toBeNull();
       expect(screen.getByRole("button", { name: "Finish voting" })).toBeEnabled();
       for (let seat = 1; seat <= count; seat += 1) {
-        await user.selectOptions(
-          screen.getByLabelText(`Lift vote for #${seat} · Player ${seat}`),
-          "yes",
-        );
+        await user.click(collectiveCard(seat));
         expect(screen.getByRole("button", { name: "Finish voting" })).toBeEnabled();
       }
       const recorded = Object.fromEntries(
@@ -500,13 +500,9 @@ describe("Federation voting", () => {
     await user.click(screen.getByRole("button", { name: "Finish voting" }));
     expect(federationState().phase).toBe("car-crash-decision");
     expect(screen.queryByText(/Checks performed:|Sheriff result|Sheriff target/)).toBeNull();
-    for (let seat = 1; seat <= 4; seat += 1)
-      await user.selectOptions(
-        screen.getByLabelText(`Lift vote for #${seat} · Player ${seat}`),
-        "yes",
-      );
+    for (let seat = 1; seat <= 4; seat += 1) await user.click(collectiveCard(seat));
     expect(screen.getByRole("button", { name: "Finish voting" })).toBeEnabled();
-    await user.selectOptions(screen.getByLabelText("Lift vote for #5 · Player 5"), "yes");
+    await user.click(collectiveCard(5));
     await user.click(screen.getByRole("button", { name: "Finish voting" }));
     expect(federationState().carCrashResult).toEqual({
       eliminate: true,
@@ -914,7 +910,7 @@ describe("VotingStage", () => {
     const status = screen.getByRole("status", { name: "Решение по автокатастрофе" });
     expect(status).toHaveTextContent("Голосование за подъём всех");
     expect(status).toHaveTextContent("За удаление: 1 из 10");
-    expect(status).toHaveTextContent("Нераспределённые голоса: 8");
+    expect(status).toHaveTextContent("Нужно: 6");
     expect(screen.getByRole("button", { name: "Завершить голосование" })).toBeEnabled();
     expect(federationState().carCrashVotes).toEqual(game.carCrashVotes);
   });
@@ -1090,14 +1086,15 @@ describe("VotingStage", () => {
     await user.click(screen.getByRole("button", { name: /vote as player 1 for player 4/i }));
     const selectedCard = screen.getByRole("button", { name: /player 1 voted for seat 4/i });
     expect(selectedCard).toHaveClass("is-current");
-    expect(screen.getByText("1 vote")).toBeInTheDocument();
+    const candidate = screen.getByRole("status", { name: "Voting candidate" });
+    expect(candidate).toHaveTextContent("Candidate 1 of 2 · 1 vote");
 
     await user.click(selectedCard);
 
     expect(screen.getByRole("button", { name: /vote as player 1 for player 4/i })).not.toHaveClass(
       "is-current",
     );
-    expect(screen.getByText("0 votes")).toBeInTheDocument();
+    expect(candidate).toHaveTextContent("Candidate 1 of 2 · 0 votes");
   });
 
   it("submits a completed current ballot exactly once through the accepted event boundary", async () => {

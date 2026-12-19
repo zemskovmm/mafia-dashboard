@@ -27,6 +27,7 @@ import type { TableSeatView } from "../table/GameTable.js";
 import "./shooting-layout.css";
 import "./night-status.css";
 import { HostBoard, HostPresentationContext } from "../game/HostBoard.js";
+import { TableStatus } from "../game/TableStatus.js";
 import { usePlayerDisplayName } from "../players/player-display.js";
 
 interface NightStageProps {
@@ -262,9 +263,13 @@ export const NightStage = ({
         }}
         renderSeatActions={layout === "original" ? shooterButtons : undefined}
         center={
-          <div className="table-night-center" data-shooting-layout={layout}>
-            <span className="table-prompt">{target ? count : t("night.mafiaShots")}</span>
-            <strong>{target ? `#${target.seat} ${target.name}` : count}</strong>
+          <TableStatus
+            className="table-night-center"
+            shootingLayout={layout}
+            status={t("night.mafiaShots")}
+            player={target?.name}
+          >
+            <span>{count}</span>
             {target && (
               <div
                 className="focus-choices"
@@ -291,7 +296,7 @@ export const NightStage = ({
                 {shooterButtons(target)}
               </div>
             )}
-          </div>
+          </TableStatus>
         }
         advance={
           <>
@@ -427,18 +432,15 @@ export const NightStage = ({
           current: player.seat === game.checkResult?.targetSeat,
         }))}
         center={
-          <div className="night-status" role="status" aria-label={t("night.donCheckResult")}>
-            <span>
-              {t("night.donChecked", {
-                seat: game.checkResult.targetSeat,
-                name: target === undefined ? t("night.player") : displayName(target),
-              })}
-            </span>
-            <strong>
-              {game.checkResult.match ? t("night.sheriffFound") : t("night.notSheriff")}
-            </strong>
+          <TableStatus
+            className="night-status"
+            label={t("night.donCheckResult")}
+            status={t("night.donCheck")}
+            player={target && displayName(target)}
+          >
+            <span>{game.checkResult.match ? t("night.sheriffFound") : t("night.notSheriff")}</span>
             <small>{t("night.donReadback", { seat: game.checkResult.targetSeat })}</small>
-          </div>
+          </TableStatus>
         }
         advance={
           <button
@@ -470,14 +472,13 @@ export const NightStage = ({
           current: player.seat === game.checkResult?.targetSeat,
         }))}
         center={
-          <div className="night-status" role="status" aria-label={t("night.sheriffCheckResult")}>
-            <span>
-              {t("night.sheriffChecked", {
-                seat: game.checkResult.targetSeat,
-                name: target === undefined ? t("night.player") : displayName(target),
-              })}
-            </span>
-            <strong>{game.checkResult.match ? t("night.mafiaFound") : t("night.notMafia")}</strong>
+          <TableStatus
+            className="night-status"
+            label={t("night.sheriffCheckResult")}
+            status={t("night.sheriffCheck")}
+            player={target && displayName(target)}
+          >
+            <span>{game.checkResult.match ? t("night.mafiaFound") : t("night.notMafia")}</span>
             <small>
               {game.checkResult.match ? (
                 <ThumbsDown aria-hidden="true" />
@@ -491,7 +492,7 @@ export const NightStage = ({
                 },
               )}
             </small>
-          </div>
+          </TableStatus>
         }
         advance={
           <button
@@ -527,9 +528,10 @@ export const NightStage = ({
         }))}
         center={
           sheriffPending || !game.nightResult ? (
-            <div className="night-status" role="status">
-              <strong>{t(sheriffPending ? "night.sheriffPending" : "night.stageComplete")}</strong>
-            </div>
+            <TableStatus
+              className="night-status"
+              status={t(sheriffPending ? "night.sheriffPending" : "night.stageComplete")}
+            />
           ) : (
             <MafiaShotStatus game={game} result={game.nightResult} />
           )
@@ -610,15 +612,18 @@ const NightCheckWindow = ({
         eligible ? (seat) => setTargetSeat(seat === targetSeat ? undefined : seat) : undefined
       }
       center={
-        <div className="night-status" role="status">
-          <span className="table-prompt">{checkLabel}</span>
-          <strong>
+        <TableStatus
+          className="night-status"
+          status={checkLabel}
+          player={target && displayName(target)}
+        >
+          <span>
             {target
-              ? `#${target.seat} ${displayName(target)}`
+              ? t("night.seat", { seat: target.seat })
               : t(eligible ? "night.selectPlayer" : "night.checkUnavailable")}
-          </strong>
+          </span>
           {eligible && <small>{t("night.checkSeconds")}</small>}
-        </div>
+        </TableStatus>
       }
       advance={
         <div className="phase-action-row">
@@ -669,22 +674,19 @@ const MafiaShotStatus = ({
         : "night.noEffect",
   );
   return (
-    <div
+    <TableStatus
       className="night-status"
-      role="status"
-      aria-label={result.kind === "no-effect" ? t("night.mafiaNoEffect") : prompt}
+      label={result.kind === "no-effect" ? t("night.mafiaNoEffect") : prompt}
+      status={prompt}
+      player={target && displayName(target)}
     >
-      {game.phase === "night-resolution" && <small>{t("night.stageComplete")}</small>}
-      <span className="table-prompt">{prompt}</span>
-      <strong>
+      <span>
         {result.kind === "miss"
           ? t("night.noPlayerDied")
-          : result.kind === "kill"
-            ? `#${result.targetSeat} ${target ? displayName(target) : t("night.player")}`
-            : t("night.wasAlreadyOut", {
-                name: target ? displayName(target) : t("night.seat", { seat: result.targetSeat }),
-              })}
-      </strong>
-    </div>
+          : t("night.seat", { seat: result.targetSeat })}
+      </span>
+      {result.kind === "no-effect" && <span>{t("night.wasAlreadyOut")}</span>}
+      {game.phase === "night-resolution" && <small>{t("night.stageComplete")}</small>}
+    </TableStatus>
   );
 };

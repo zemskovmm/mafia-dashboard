@@ -1367,17 +1367,6 @@ h2 {
 .deceased-player-card > strong {
   font-size: 1.05rem;
 }
-.table-vote-center:has(> .voting-candidate-identity) {
-  /* Keep the count clear when the scrollable identity uses all three lines. */
-  gap: 4px;
-}
-.table-vote-center > .voting-candidate-identity {
-  max-height: 3.45em;
-  overflow-y: auto;
-  font-size: 2.1rem;
-  line-height: 1.15;
-  overflow-wrap: anywhere;
-}
 .car-crash-skip-message,
 .voting-cancellation-message {
   color: var(--muted);
@@ -2209,6 +2198,7 @@ button.player-seat.is-voting-highlight::after,
 .live-side-panel .nomination-panel {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
+  row-gap: 12px;
   min-height: 0;
   overflow: hidden;
 }
@@ -2271,51 +2261,77 @@ button.player-seat.is-voting-highlight::after,
   width: 26px;
   height: 26px;
 }
-.live-side-panel .timer-advance > .federation-ballot-tools {
-  min-width: 0;
-  margin: 0;
-  padding: 0 8px;
-}
-.live-side-panel .timer-advance > .federation-ballot-tools .federation-review-row {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-}
-.live-side-panel .timer-advance select {
-  height: 48px;
-}
 .round-table > .table-center.is-status-only {
   grid-template-columns: minmax(0, 1fr);
   height: auto;
   transition-property: none;
 }
-.round-table .table-center:has(.day-center-stack),
-.phase-goodbye-speech .round-table .table-center {
+.round-table .table-center:has(> .table-status) {
   --center-shadow-size: min(340px, 48cqw);
   width: min(350px, 42cqw);
   height: auto;
   text-shadow: 0 2px 6px #0005;
 }
-.table-center .day-center-stack,
-.phase-goodbye-speech .table-center .table-check-center {
+/* Equal outer tracks keep the player's baseline independent of extra detail lines.
+   Reserve one line even when this phase has no individual player. */
+.round-table .table-center > .table-status {
+  --name-size: clamp(22px, 4cqw, 34px);
+  display: grid;
   width: 100%;
+  max-width: 100%;
   min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr minmax(calc(1.13 * var(--name-size)), auto) 1fr;
   gap: 5px;
+  justify-items: center;
+  color: white;
 }
-.table-center .day-center-stack strong,
-.phase-goodbye-speech .table-center .table-check-center strong {
+.table-center .table-status > :first-child {
+  grid-row: 1;
+  align-self: end;
+  line-height: 1.2;
+  font-size: clamp(0.65rem, 2cqw, 0.85rem);
+}
+.table-center .table-status > .table-player-name {
+  grid-row: 2;
+  max-width: 100%;
   max-height: 3.4em;
   overflow-y: auto;
-  font-size: clamp(22px, 4cqw, 34px);
+  font-size: var(--name-size);
   line-height: 1.13;
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
-.table-center .day-center-stack small,
-.phase-goodbye-speech .table-center .table-check-center small {
+.table-center .game-details {
+  display: grid;
+  grid-row: 3;
+  align-self: start;
+  justify-items: center;
+  gap: 4px;
+  max-width: 100%;
   color: #d8e6e2;
   font-size: 0.9375rem;
   line-height: 1.25;
   text-wrap: balance;
+}
+.table-center .game-details small {
+  font-size: inherit;
+}
+.table-center .game-details [role="alert"] {
+  color: #ffe4a8;
+}
+@container (max-height: 700px) {
+  .table-center .table-status > .table-player-name {
+    max-height: 2.26em;
+  }
+  .table-center .game-details {
+    font-size: 0.8125rem;
+  }
+}
+@container (max-height: 600px) {
+  .table-center .table-status > .table-player-name {
+    max-height: 1.13em;
+  }
 }
 @media not (prefers-reduced-transparency: reduce) {
   .live-side-panel {
@@ -2443,8 +2459,7 @@ button.player-seat.is-voting-highlight::after,
 }
 .nomination-panel li[aria-current] {
   color: #ffe4a8;
-  outline: 1px solid #e4c57c;
-  outline-offset: -1px;
+  border-color: #e4c57c;
 }
 .nomination-panel li.is-voting-highlight::after {
   inset: -8px 8px 0;
@@ -4156,6 +4171,10 @@ html:-webkit-full-screen #root {
   .app-shell .live-side-panel.has-live-utilities > .utility-panel-section[data-panel="voting"] {
     min-height: 78px;
     margin-top: 10px;
+    padding-bottom: 2px;
+  }
+  .live-side-panel .nomination-panel {
+    row-gap: 10px;
   }
   .live-side-panel.has-live-utilities .live-music-controls {
     padding-bottom: max(6px, calc(env(safe-area-inset-bottom) - var(--s6-edge) - 1px));
@@ -4498,9 +4517,6 @@ html:-webkit-full-screen #root {
       width: 240px;
       gap: 2px;
     }
-    .round-table .table-vote-center > .voting-candidate-identity {
-      max-height: 1.15em;
-    }
     .round-table .federation-skip-center {
       width: 290px;
       margin-bottom: -6px;
@@ -4524,11 +4540,6 @@ html:-webkit-full-screen #root {
   .table-check-center > strong,
   .deceased-player-card > strong {
     font-size: 0.82rem;
-  }
-  .table-vote-center > .voting-candidate-identity {
-    font-size: 1.64rem;
-    /* Long names remain keyboard-scrollable without covering the upper seat actions. */
-    max-height: 2.3em;
   }
   .timer-panel,
   .nomination-panel {
@@ -5638,11 +5649,11 @@ html:-webkit-full-screen #root {
         top: calc(100% + 5px);
       }
     }
-    .round-table .table-vote-center:not(:has(.voting-candidate-identity)) {
-      gap: 2px;
-    }
     /* Leave room for the original layout’s inner columns of shooter buttons. */
-    .phase-night-mafia .round-table .table-night-center[data-shooting-layout="original"] {
+    .phase-night-mafia
+      .round-table
+      .table-center
+      .table-night-center[data-shooting-layout="original"] {
       width: clamp(108px, 21cqw, 190px);
       text-wrap: balance;
       gap: 5px;
@@ -5650,7 +5661,7 @@ html:-webkit-full-screen #root {
     .round-table .table-night-center > .table-prompt {
       font-size: 0.62rem;
     }
-    .round-table .table-night-center > strong {
+    .round-table .table-night-center[data-shooting-layout="original"] .game-details {
       font-size: 0.78rem;
     }
 

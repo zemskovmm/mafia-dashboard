@@ -216,7 +216,7 @@ for (const view of ["table", "ledger"] as const) {
         const user = userEvent.setup();
         const h = mount(view);
         expect(count()).toHaveTextContent(/^Eliminate-all vote/);
-        expect(count()).toHaveTextContent("Unassigned votes: 10");
+        expect(count()).toHaveTextContent("0 of 10 eliminate votes · 6 required");
         expect(
           screen.queryByRole("button", { name: /Resolve car crash|Next candidate/ }),
         ).toBeNull();
@@ -251,7 +251,7 @@ for (const view of ["table", "ledger"] as const) {
       },
     );
 
-    it("keeps correction in sync with card support, inactive voters disabled and roles private", async () => {
+    it("corrects via taps only, keeps inactive voters disabled and roles private", async () => {
       const user = userEvent.setup();
       const initial = collectiveDecision();
       mount(view, {
@@ -262,15 +262,14 @@ for (const view of ["table", "ledger"] as const) {
       });
       expect(card(10)).toBeDisabled();
       expect(screen.queryByText("Sheriff", { exact: true })).toBeNull();
-      await user.click(screen.getByText("Correct transcription"));
-      const correction = screen.getByLabelText("Lift vote for #1 · Player 1");
-      await user.selectOptions(correction, "yes");
+      expect(screen.queryByText("Correct transcription")).toBeNull();
+      expect(screen.queryByRole("combobox")).toBeNull();
+      await user.click(card(1));
       expect(card(1)).toHaveAttribute("aria-pressed", "true");
-      await user.selectOptions(correction, "no");
+      expect(count()).toHaveTextContent("1 of 9 eliminate votes · 5 required");
+      await user.click(card(1));
       expect(card(1)).toHaveAttribute("aria-pressed", "false");
-      await user.selectOptions(correction, "unassigned");
-      expect(card(1)).toHaveAttribute("aria-pressed", "false");
-      expect(count()).toHaveTextContent("Unassigned votes: 9");
+      expect(count()).toHaveTextContent("0 of 9 eliminate votes · 5 required");
       if (view === "ledger") expect(within(card(1)).getByText("Role hidden")).toBeInTheDocument();
     });
   });

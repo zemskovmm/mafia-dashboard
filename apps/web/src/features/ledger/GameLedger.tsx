@@ -19,7 +19,6 @@ export const GameLedger = ({
   currentPeriod,
   scrollPosition,
   controlsTarget = null,
-  phaseTools,
   completed = false,
   winner = null,
   privacyHidden: requestedPrivacyHidden = false,
@@ -85,11 +84,10 @@ export const GameLedger = ({
     </span>
   );
   const controls =
-    center || advance || phaseTools || readOnly || !model.historyAvailable ? (
+    center || advance || readOnly || !model.historyAvailable ? (
       <div className="ledger-phase-bar">
         {center && <div className="ledger-prompt">{center}</div>}
         {!readOnly && advance && <div className="ledger-advance">{advance}</div>}
-        {!readOnly && phaseTools}
         {readOnly && <span className="ledger-readonly">{t("readOnly")}</span>}
         {!model.historyAvailable && <span className="ledger-readonly">{t("unavailable")}</span>}
       </div>

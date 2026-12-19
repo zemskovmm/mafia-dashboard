@@ -30,6 +30,7 @@ import type { ShootingLayout } from "../night/shooting-layout.js";
 import { MafiaNightEntrance } from "../night/MafiaNightEntrance.js";
 import { usePlayerDisplayName } from "../players/player-display.js";
 import { HostBoard, HostPresentationContext } from "./HostBoard.js";
+import { TableStatus } from "./TableStatus.js";
 import { HostViewSwitch } from "./HostViewSwitch.js";
 import type { HostView } from "./host-view-preferences.js";
 import { projectLedger } from "../ledger/ledger-model.js";
@@ -395,58 +396,52 @@ export const GameScreen = ({
     }
     if (game.phase === "goodbye-speech") {
       return (
-        <div className="table-check-center">
-          <span className="table-prompt">{t("game.finalWords")}</span>
-          <strong>{currentPlayer ? displayName(currentPlayer) : t("game.finalWords")}</strong>
-          {currentPlayer ? <small>{t("game.normalSpeech")}</small> : null}
-        </div>
+        <TableStatus
+          className="table-check-center"
+          status={t("game.finalWords")}
+          player={currentPlayer && displayName(currentPlayer)}
+        >
+          {currentPlayer && <small>{t("game.normalSpeech")}</small>}
+        </TableStatus>
       );
     }
     if (opening) {
-      const guide: Partial<Record<GameState["phase"], GameMessageKey>> = {
-        "mafia-planning": "game.agreementGuide",
-        "mafia-sleep": "game.sleepGuide",
-        "don-identification": "game.donGuide",
-        "sheriff-identification": "game.sheriffGuide",
-        "free-seating": "game.freeSeatingGuide",
+      const steps: Partial<Record<GameState["phase"], [GameMessageKey, GameMessageKey]>> = {
+        "mafia-planning": ["game.agreementStatus", "game.agreementGuide"],
+        "mafia-sleep": ["game.mafiaSleepStatus", "game.sleepGuide"],
+        "don-identification": ["game.donIdentificationStatus", "game.donGuide"],
+        "sheriff-identification": ["game.sheriffIdentificationStatus", "game.sheriffGuide"],
+        "free-seating": ["game.freeSeatingStatus", "game.freeSeatingGuide"],
       };
+      const [status, guide] = steps[game.phase]!;
       return (
-        <div className="table-check-center">
-          <strong>{t(guide[game.phase]!)}</strong>
-        </div>
+        <TableStatus className="table-check-center" status={t(status)}>
+          <small>{t(guide)}</small>
+        </TableStatus>
       );
     }
-    if (game.phase === "day") {
+    if (game.phase === "day" || game.phase === "car-crash") {
+      const tie = game.phase === "car-crash";
+      const duration = currentPlayer ? getCurrentTurnDuration(game) : undefined;
+      const allowance = tie
+        ? "game.tieSpeech"
+        : duration === 0
+          ? "game.nominationOnly"
+          : duration === 30
+            ? "game.shortTableSpeech"
+            : "game.normalSpeech";
       return (
-        <div className="day-center-stack">
-          <span className="table-prompt">{t("game.currentSpeaker")}</span>
-          <strong>
-            {currentPlayer === undefined
-              ? t("game.waitingForActivePlayer")
-              : displayName(currentPlayer)}
-          </strong>
-          {currentPlayer ? (
-            <small>
-              {t(
-                getCurrentTurnDuration(game) === 0
-                  ? "game.nominationOnly"
-                  : getCurrentTurnDuration(game) === 30
-                    ? "game.shortTableSpeech"
-                    : "game.normalSpeech",
-              )}
-            </small>
-          ) : null}
-        </div>
-      );
-    }
-    if (game.phase === "car-crash") {
-      return (
-        <div className="day-center-stack">
-          <span className="table-prompt">{t("game.carCrashSpeech")}</span>
-          <strong>
-            {currentPlayer === undefined ? t("game.waitingForNominee") : displayName(currentPlayer)}
-          </strong>
-        </div>
+        <TableStatus
+          className="day-center-stack"
+          status={t(tie ? "game.carCrashSpeech" : "game.currentSpeaker")}
+          player={currentPlayer && displayName(currentPlayer)}
+        >
+          <small>
+            {currentPlayer
+              ? t(allowance)
+              : t(tie ? "game.waitingForNominee" : "game.waitingForActivePlayer")}
+          </small>
+        </TableStatus>
       );
     }
     return <span className="table-prompt">{t("game.waitingForNextAction")}</span>;
@@ -547,6 +542,15 @@ export const GameScreen = ({
   const tableCycle =
     opening || game.phase === "best-move" || game.phase.startsWith("night-") ? "night" : "day";
   const completed = isTerminalGamePhase(game.phase);
+  // The host's official first night is planning; the first discussion is round zero.
+  const heading =
+    hostView === "table" && mode === "live" && !completed
+      ? tableCycle === "night"
+        ? t("game.night", { night: game.day + 1 })
+        : game.day === 1
+          ? t("game.zeroRound")
+          : t("game.day", { day: game.day - 1 })
+      : phaseTitle(game, t);
   const effectivePrivacyHidden = privacyHidden && tableCycle === "day" && !completed;
   const ledgerScroll = useRef({ left: -1, top: 0 });
   const ledger = useMemo(
@@ -621,11 +625,7 @@ export const GameScreen = ({
                 {displayGameName}
               </p>
               <div className="game-tutorial-heading">
-                <h1>
-                  {mode === "preview"
-                    ? `${phaseTitle(game, t)} · ${t("game.preview")}`
-                    : phaseTitle(game, t)}
-                </h1>
+                <h1>{mode === "preview" ? `${heading} · ${t("game.preview")}` : heading}</h1>
                 {mode === "live" && showTutorialHelp && isGameTutorialPhase(game.phase) && (
                   <GameTutorial
                     key={tutorialContext}

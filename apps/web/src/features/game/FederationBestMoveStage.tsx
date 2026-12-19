@@ -5,6 +5,7 @@ import { useMessages } from "../../i18n/I18nProvider.js";
 import { federationBestMoveMessages } from "../../i18n/messages/federation-best-move.js";
 import { usePlayerDisplayName } from "../players/player-display.js";
 import { HostBoard } from "./HostBoard.js";
+import { TableStatus } from "./TableStatus.js";
 
 import "./federation-controls.css";
 
@@ -44,6 +45,7 @@ export const FederationBestMoveStage = ({
 }) => {
   const { t } = useMessages(federationBestMoveMessages);
   const displayName = usePlayerDisplayName();
+  const speaker = game.players.find((player) => player.seat === game.bestMove?.playerSeat);
   const selected = game.bestMove?.selectedSeats ?? [];
   const unavailable = blocked || !game.bestMove || !!game.bestMove.completionReason;
   const canRecord =
@@ -80,11 +82,16 @@ export const FederationBestMoveStage = ({
       }
       onSeatClick={(seat) => accept({ type: "best-move.selection-toggled", payload: { seat } })}
       center={
-        <div className="federation-best-move">
-          <span className="table-prompt">{t("best.prompt")}</span>
-          <small>{t("best.timer")}</small>
+        <TableStatus
+          className="federation-best-move"
+          status={t("best.status")}
+          player={speaker && displayName(speaker)}
+        >
+          <small>
+            <span>{t("best.prompt")}</span> · <span>{t("best.timer")}</span>
+          </small>
           <FederationBestMoveTranscript game={game} />
-        </div>
+        </TableStatus>
       }
       advance={
         <div className="phase-action-row">

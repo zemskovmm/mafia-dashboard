@@ -3,6 +3,7 @@ import type { CanonicalGameEventDraft } from "@mafia/game-domain";
 import { useMessages } from "../../i18n/I18nProvider.js";
 import { votingMessages } from "../../i18n/messages/voting.js";
 import { HostBoard } from "../game/HostBoard.js";
+import { TableStatus } from "../game/TableStatus.js";
 import { usePlayerDisplayName } from "../players/player-display.js";
 import type { VotingStageProps } from "./VotingStage.js";
 import { getNominationSupporterSeats } from "../timeline/nomination-history.js";
@@ -91,16 +92,19 @@ export const FederationBallot = ({
           })
         }
         center={
-          <div className="table-vote-center" role="status" aria-label={t("candidateLabel")}>
-            <span className="table-prompt">
+          <TableStatus
+            className="table-vote-center"
+            label={t("candidateLabel")}
+            status={t("voting")}
+            player={displayName(candidate)}
+          >
+            <span>
               {t("candidate", { current: candidateIndex + 1, total: game.turnOrder.length })}
+              {" · "}
+              {t("votes", { count: totals[liveSeat] ?? 0 })}
             </span>
-            <strong className="voting-candidate-identity">
-              #{liveSeat} {displayName(candidate)}
-            </strong>
-            <span>{t("votes", { count: totals[liveSeat] ?? 0 })}</span>
             {paused ? <span role="alert">{t("pausedDispute")}</span> : null}
-          </div>
+          </TableStatus>
         }
         advance={
           (canResolve || nextSeat !== undefined) && (

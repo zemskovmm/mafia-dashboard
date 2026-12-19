@@ -26,18 +26,18 @@
   font-size: 0.85rem;
 }
 
-.table-center .lift-summary {
-  gap: 5px;
+.table-center .table-status > .short-ruling {
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  line-height: 1.2;
+  max-width: 100%;
+  color: rgb(255 255 255 / 68%);
+  min-height: 1.2em;
 }
-
-.table-center .lift-summary .short-ruling {
-  font-size: clamp(1rem, 2.8cqw, 1.4375rem);
-  line-height: 1.12;
-}
-
-.lift-summary > small {
-  font-size: 0.875rem;
-  color: #cad5cd;
+.table-center .short-ruling > button {
+  margin-block: calc(0.6em - 24px);
+  font-size: inherit;
 }
 
 .short-ruling,

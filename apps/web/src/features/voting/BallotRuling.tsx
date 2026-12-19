@@ -18,9 +18,7 @@ export const BallotRuling = ({
   const [readingGame, setReadingGame] = useState<GameState | null>(null);
   return (
     <div className="short-ruling">
-      <strong role="status" aria-label={status}>
-        {status}
-      </strong>
+      <strong>{status}</strong>
       <button
         type="button"
         aria-haspopup="dialog"

@@ -1,19 +1,11 @@
-import {
-  createContext,
-  useContext,
-  type ComponentProps,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { createContext, useContext, type ComponentProps, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { GameTable } from "../table/GameTable.js";
 import { GameLedger } from "../ledger/GameLedger.js";
 import type { LedgerModel } from "../ledger/ledger-types.js";
 import type { HostView } from "./host-view-preferences.js";
 
-export type HostBoardProps = ComponentProps<typeof GameTable> & {
-  readonly phaseTools?: ReactNode;
-};
+export type HostBoardProps = ComponentProps<typeof GameTable>;
 export interface LedgerScrollPosition {
   left: number;
   top: number;
@@ -27,7 +19,7 @@ export const HostPresentationContext = createContext<{
 }>({ view: "table", ledger: null, currentPeriod: null });
 
 /** Only the renderer changes; its phase controller and action owners stay mounted. */
-export const HostBoard = ({ phaseTools, ...props }: HostBoardProps) => {
+export const HostBoard = (props: HostBoardProps) => {
   const { view, ledger, currentPeriod, scroll, controlsTarget } =
     useContext(HostPresentationContext);
   if (view === "ledger" && ledger !== null) {
@@ -38,7 +30,6 @@ export const HostBoard = ({ phaseTools, ...props }: HostBoardProps) => {
         currentPeriod={currentPeriod}
         scrollPosition={scroll}
         controlsTarget={controlsTarget}
-        phaseTools={phaseTools}
       />
     );
   }
@@ -46,15 +37,7 @@ export const HostBoard = ({ phaseTools, ...props }: HostBoardProps) => {
   return (
     <>
       <GameTable {...props} advance={rail ? false : props.advance} />
-      {rail
-        ? createPortal(
-            <>
-              {props.advance}
-              {phaseTools}
-            </>,
-            rail,
-          )
-        : phaseTools}
+      {rail && createPortal(props.advance, rail)}
     </>
   );
 };

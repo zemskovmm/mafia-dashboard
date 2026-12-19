@@ -168,19 +168,10 @@
   min-height: 48px;
   white-space: normal;
 }
-.live-side-panel .ledger-phase-bar .federation-ballot-tools {
-  min-width: 0;
-  margin: 0;
-  padding: 0 8px;
-  text-align: left;
-}
-.live-side-panel .ledger-phase-bar .federation-review-row {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
-}
-/* Native WebKit selects do not honor the ballot's min-height. */
-.live-side-panel .ledger-phase-bar select {
-  height: 48px;
+.live-side-panel .ledger-prompt .game-details {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
 }
 .ledger-scroll {
   --ledger-heading-height: 60px;

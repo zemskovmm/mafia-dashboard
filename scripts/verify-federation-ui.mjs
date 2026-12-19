@@ -858,9 +858,8 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
     await assertTableCorners(page);
     await checkAction("Mafia asleep");
     await page.getByRole("button", { name: "Mafia asleep", exact: true }).click();
-    await expect(
-      page.getByRole("heading", { name: "Night one · Sheriff greeting", exact: true }),
-    ).toBeVisible();
+    await expect(page.locator(".game-header h1")).toHaveText("Night 1");
+    await expect(page.locator(".table-center .table-prompt")).toHaveText("Sheriff greeting");
     await expect(page.locator(".table-center")).toContainText(
       "Give them 10 seconds to look around the table and greet the host",
     );
@@ -884,9 +883,8 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
     try {
       club.language = "ru";
       await page.reload({ waitUntil: "networkidle" });
-      await expect(
-        page.getByRole("heading", { name: "Первая ночь · приветствие Шерифа", exact: true }),
-      ).toBeVisible();
+      await expect(page.locator(".game-header h1")).toHaveText("Ночь 1");
+      await expect(page.locator(".table-center .table-prompt")).toHaveText("Приветствие Шерифа");
       await expect(page.locator(".table-center")).toContainText("Дайте ему 10 секунд");
       await expect(page.locator(".game-header")).not.toContainText("MAFGAME");
       row.screenshots.push(await capture(page, "sheriff-greeting-ru", width, height));
@@ -1578,7 +1576,8 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
           // Touch the actual person glyph, not a synthetic React callback.
           await (view === "table" ? action.locator(".person-icon") : action).tap();
         };
-        await expect(decision).toContainText("0 of 10 eliminate votes");
+        await expect(decision).toContainText("0 of 10 eliminate votes · 6 required");
+        await expect(page.locator(".federation-ballot-tools")).toHaveCount(0);
         await expect(finish).toBeEnabled();
         if (hands > 0) {
           await tap(1);
@@ -1962,7 +1961,9 @@ export async function runFederationScenarios({ page, baseUrl, club, players, api
         await checkAction(`Skip ${label}`, label);
         await confirm.click();
         const result = page.getByRole("status", { name: `${label} result`, exact: true });
-        await expect(result).toContainText(`${role} checked #${seat} · ${display(day, seat)}`);
+        await expect(result.locator(".table-prompt")).toHaveText(label);
+        await expect(result.locator(".table-player-name")).toHaveText(display(day, seat));
+        await expect(result.locator(".game-details")).toContainText(`Read back #${seat}`);
       };
       const sheriff = day.players.find((p) => p.role === "sheriff").seat;
       const black = day.players.find((p) => p.role === "mafia").seat;

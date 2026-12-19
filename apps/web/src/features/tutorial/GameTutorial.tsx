@@ -188,13 +188,6 @@ export const GameTutorial = ({
       case "car-crash-decision":
         return [
           slide("collectiveTitle", "collectiveBody", card, "exampleCard"),
-          slide(
-            "correctionTitle",
-            "correctionBody",
-            ".federation-ballot-tools select",
-            "exampleCorrection",
-            { exampleSymbol: "✓ / × / —" },
-          ),
           slide("collectiveFinishTitle", "collectiveFinishBody"),
         ];
       case "voting-cancelled":

@@ -14,7 +14,6 @@ const en = {
   exampleAction: "Example: advance control",
   exampleNominee: "Example: voting-order entry",
   exampleShot: "Example: shooter control",
-  exampleCorrection: "Example: Yes / No / Unassigned",
   exampleObservation: "Example: observation mode",
   dayHelp: "Day table help",
   dayTitle: "Day table tutorial",
@@ -60,10 +59,7 @@ const en = {
     "The current tied candidate has a 30-second speech. Use “{action}” after the speech; the final speech leads to the restricted revote. The timer remains under your control.",
   collectiveTitle: "Record the collective count",
   collectiveBody:
-    "Tap an eligible voter card to toggle Yes or No for eliminating the tied group. Only more than half of eligible voters can approve elimination. Disabled controls do not accept votes.",
-  correctionTitle: "Correct Yes, No or Unassigned",
-  correctionBody:
-    "The collapsed correction tools contain a separate Yes / No / Unassigned choice for each voter. Use Unassigned to clear a transcription. Reading this example does not open the tools or change votes.",
+    "Tap a voter’s card or Ledger name to count a raised hand. Tap again to remove it. Eliminating the tied group requires more than half of eligible voters.",
   collectiveFinishTitle: "Complete the physical count",
   collectiveFinishBody:
     "Use the enabled count-completion button after the physical count, even with zero supporting hands. Untouched voters remain unobserved; the tutorial does not manufacture No votes or complete the count.",
@@ -153,7 +149,6 @@ export const tutorialMessages: FeatureMessages<TutorialMessageKey> = {
     exampleAction: "Пример: продолжение этапа",
     exampleNominee: "Пример: строка порядка голосования",
     exampleShot: "Пример: кнопка стрелка",
-    exampleCorrection: "Пример: Да / Нет / Не назначено",
     exampleObservation: "Пример: режим наблюдения",
     dayHelp: "Помощь с дневным столом",
     dayTitle: "Подсказки для дневного стола",
@@ -199,10 +194,7 @@ export const tutorialMessages: FeatureMessages<TutorialMessageKey> = {
       "Текущему кандидату даётся 30 секунд. После речи нажмите «{action}»; последняя речь ведёт к переголосованию только по этим кандидатам. Таймер остаётся под вашим управлением.",
     collectiveTitle: "Запишите общий подсчёт рук",
     collectiveBody:
-      "Нажмите на доступную карточку голосующего, чтобы переключить Да или Нет за подъём связанной группы. Для подъёма нужно больше половины доступных голосов. Недоступные элементы голоса не принимают.",
-    correctionTitle: "Исправьте Да, Нет или Не назначено",
-    correctionBody:
-      "В свёрнутых инструментах исправления для каждого голосующего есть выбор Да / Нет / Не назначено. «Не назначено» убирает запись. Чтение примера не открывает инструменты и не меняет голоса.",
+      "Нажмите на карточку игрока или его имя в журнале, чтобы учесть поднятую руку. Нажмите ещё раз, чтобы снять голос. Для подъёма группы нужно больше половины голосов активных игроков.",
     collectiveFinishTitle: "Завершите физический подсчёт",
     collectiveFinishBody:
       "После физического подсчёта нажмите доступную кнопку завершения, даже если рук за подъём нет. Нетронутые голоса остаются ненаблюдавшимися: подсказки не записывают за них Нет и не завершают подсчёт.",

@@ -149,16 +149,32 @@ export async function verifyIpadLayout(
   await advance.getByRole("button", { name: "Mafia asleep", exact: true }).click();
   await advance.getByRole("button", { name: "Begin round zero", exact: true }).click();
   await expect(page.locator(".table-center .day-center-stack")).toBeVisible();
+  const playerTypography = async () =>
+    page.locator(".table-center .table-player-name").evaluate((name) => {
+      const table = name.closest(".round-table").getBoundingClientRect();
+      const bounds = name.getBoundingClientRect();
+      const style = getComputedStyle(name);
+      return {
+        font: style.font,
+        offset: bounds.top + bounds.height / 2 - table.top - table.height / 2,
+      };
+    });
+  const speechFonts = new Map();
   for (const viewport of [
     { width: 1376, height: 900 },
     { width: 1376, height: 1032 },
     { width: 1032, height: 1244 },
     { width: 1194, height: 834 },
     { width: 1366, height: 768 },
+    { width: 1376, height: 819 },
+    { width: 1024, height: 768 },
     { width: 1376, height: 900 },
   ]) {
     await page.setViewportSize(viewport);
     await checkTable(`day-${viewport.width}x${viewport.height}`);
+    const speech = await playerTypography();
+    assert.ok(Math.abs(speech.offset) < 1, "Speaker is not centered");
+    speechFonts.set(`${viewport.width}x${viewport.height}`, speech.font);
   }
   const fullscreen = page.getByRole("button", { name: "Enter fullscreen" });
   if ((await fullscreen.count()) && (await fullscreen.isEnabled())) {
@@ -187,9 +203,25 @@ export async function verifyIpadLayout(
   await page.getByRole("button", { name: "Begin voting" }).click();
   const identity = page
     .getByRole("status", { name: "Voting candidate", exact: true })
-    .locator(".voting-candidate-identity");
+    .locator(".table-player-name");
   await identity.waitFor();
   assert.ok((await identity.innerText()).includes(longNickname));
+  const orderStyle = await page.locator(".nomination-panel li[aria-current]").evaluate((row) => {
+    const heading = row.closest(".nomination-panel").querySelector(".eyebrow");
+    const rim = row.querySelector(".liquid-card-glass__rim");
+    return {
+      gap: row.getBoundingClientRect().top - heading.getBoundingClientRect().bottom,
+      border: getComputedStyle(row).borderTopWidth,
+      outline: getComputedStyle(row).outlineStyle,
+      rimVisible: !!rim?.getClientRects().length,
+      groupPainted: row.closest(".nomination-panel").dataset.glassPainted === "true",
+    };
+  });
+  assert.ok(orderStyle.gap >= 9, "Nominee crowds the Voting order heading");
+  assert.equal(orderStyle.border, "1px");
+  assert.equal(orderStyle.outline, "none");
+  assert.equal(orderStyle.rimVisible, false);
+  assert.equal(orderStyle.groupPainted, false, "Voting order has a second glass perimeter");
   const anchors = () =>
     page.locator(".seat-anchor").evaluateAll((nodes) =>
       nodes.map((node) => ({
@@ -225,18 +257,9 @@ export async function verifyIpadLayout(
       { width: 1032, height: 1244 },
     ]) {
       await page.setViewportSize(viewport);
-      const typography = await identity.evaluate((element) => {
-        const originalClass = element.className;
-        const size = Number.parseFloat(getComputedStyle(element).fontSize);
-        element.className = "";
-        const baseline = Number.parseFloat(getComputedStyle(element).fontSize);
-        element.className = originalClass;
-        return { size, baseline };
-      });
-      assert.ok(
-        Math.abs(typography.size - typography.baseline * 2) < 0.01,
-        `Candidate font must be 2x at ${viewport.width}: ${JSON.stringify(typography)}`,
-      );
+      const typography = await playerTypography();
+      assert.equal(typography.font, speechFonts.get(`${viewport.width}x${viewport.height}`));
+      assert.ok(Math.abs(typography.offset) < 1, "Candidate is not centered");
       const bounds = await identity.evaluate((element) => {
         const group = element.parentElement.getBoundingClientRect();
         const advance = document

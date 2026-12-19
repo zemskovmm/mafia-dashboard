@@ -29,7 +29,7 @@ const outcomes = ["skip-0", "skip-1", "skip-2", "skip-3", "record-3"];
 const interactions = ["select-retap", "limit-deselect-all", "timer-manual"];
 const words = {
   en: {
-    heading: "Best move",
+    status: "Best Move",
     record: "Record Best Move",
     skip: "Skip Best Move",
     select: (seat) => `Select player ${seat} for Best Move`,
@@ -40,13 +40,13 @@ const words = {
     don: "Skip Don check",
     sheriff: "Skip Sheriff check",
     morning: "Announce morning",
-    goodbye: "Goodbye speech",
+    goodbye: "Final words",
     undo: /^Undo last action/,
     timer: "Start 20 second timer",
     selected: "Selected Best Move players",
   },
   ru: {
-    heading: "Лучший ход",
+    status: "Лучший ход",
     record: "Записать лучший ход",
     skip: "Пропустить лучший ход",
     select: (seat) => `Выбрать игрока ${seat} для лучшего хода`,
@@ -57,7 +57,7 @@ const words = {
     don: "Пропустить проверку Дона",
     sheriff: "Пропустить проверку Шерифа",
     morning: "Объявить утро",
-    goodbye: "Прощальная речь",
+    goodbye: "Последнее слово",
     undo: /^Отменить последнее действие/,
     timer: "Запустить таймер на 20 секунд",
     selected: "Выбранные игроки лучшего хода",
@@ -287,7 +287,7 @@ export async function runBestMoveScenarios({ page, baseUrl, club, players, api, 
   }
   async function selectionUi(state, w) {
     const { playerSeat, selectedSeats } = state.game.bestMove;
-    await expect(page.getByRole("heading", { name: w.heading, exact: true })).toBeVisible();
+    await expect(page.locator(".phase-best-move .table-prompt")).toHaveText(w.status);
     await checkAction(w.skip, w.record);
     assert.equal(await button(w.record).isEnabled(), selectedSeats.length === 3);
     await expect(button(w.skip)).toBeEnabled();
@@ -578,7 +578,7 @@ export async function runBestMoveScenarios({ page, baseUrl, club, players, api, 
         );
         assert.deepEqual(morning.current.state.game.bestMove, final.current.state.game.bestMove);
         await expect(page.locator(".federation-transcript")).toHaveCount(0);
-        await expect(page.getByRole("heading", { name: w.goodbye, exact: true })).toBeVisible();
+        await expect(page.locator(".phase-goodbye-speech .table-prompt")).toHaveText(w.goodbye);
         await expect(page.locator(".player-seat.is-voting-highlight")).toHaveCount(1);
         await expect(card(victim.seat)).toHaveClass(/is-voting-highlight/);
         await reload(morning);

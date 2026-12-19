@@ -1,4 +1,3 @@
-import { useId } from "react";
 import {
   getCollectiveLiftEligibility,
   resolveCompletedCarCrashCount,
@@ -7,6 +6,7 @@ import {
 import { useMessages } from "../../i18n/I18nProvider.js";
 import { votingMessages } from "../../i18n/messages/voting.js";
 import { HostBoard } from "../game/HostBoard.js";
+import { TableStatus } from "../game/TableStatus.js";
 import { usePlayerDisplayName } from "../players/player-display.js";
 import { BallotRuling } from "./BallotRuling.js";
 import type { VotingStageProps } from "./VotingStage.js";
@@ -24,12 +24,11 @@ export const FederationCollectiveBallot = ({
 }: VotingStageProps) => {
   const { t } = useMessages(votingMessages);
   const displayName = usePlayerDisplayName();
-  const id = useId();
   const eligibility = getCollectiveLiftEligibility(game, game.carCrashSeats ?? []);
   const voters = game.players.filter((p) => p.status === "active");
   const votes = game.carCrashVotes ?? {};
   const yesVotes = voters.filter((p) => votes[p.seat] === true).length;
-  const uncastCount = voters.filter((p) => votes[p.seat] === undefined).length;
+  const required = Math.floor(voters.length / 2) + 1;
   let canResolve = false;
   try {
     resolveCompletedCarCrashCount(game);
@@ -37,13 +36,6 @@ export const FederationCollectiveBallot = ({
   } catch {
     /* Completion still validates phase, eligibility and recorded voter inputs. */
   }
-  const transcribe = (seat: number, value: string) => {
-    if (!eligibility.permitted) return;
-    const next = { ...votes };
-    if (value === "unassigned") delete next[seat];
-    else next[seat] = value === "yes";
-    onGameChange({ ...game, carCrashVotes: next });
-  };
   const resolve = () => {
     if (!canResolve) return;
     const result = resolveCompletedCarCrashCount(game);
@@ -80,23 +72,30 @@ export const FederationCollectiveBallot = ({
         }))}
         seatActionDisabled={(seat) => seat.status !== "active" || !eligibility.permitted}
         seatActionLabel={(seat) => t("voteAsEliminateAll", { name: seat.name })}
-        onSeatClick={(seat) => transcribe(seat, votes[seat] === true ? "no" : "yes")}
+        onSeatClick={(seat) => {
+          if (!eligibility.permitted) return;
+          onGameChange({ ...game, carCrashVotes: { ...votes, [seat]: !votes[seat] } });
+        }}
         onSeatFoul={onFoul}
         center={
-          <div
+          <TableStatus
             className="table-vote-center lift-summary"
-            role="status"
-            aria-label={t("carCrashDecision")}
+            label={t("carCrashDecision")}
+            status={
+              <BallotRuling
+                game={game}
+                status={t("eliminateAllPlayers")}
+                question={t("liftThreshold")}
+                passage={{ chapter: "ties", item: 1, sentence: 0 }}
+              />
+            }
           >
-            <BallotRuling
-              game={game}
-              status={t("eliminateAllPlayers")}
-              question={t("liftThreshold")}
-              passage={{ chapter: "ties", item: 1, sentence: 0 }}
-            />
-            <span>{t("eliminateVotes", { yesVotes, eligibleVoters: voters.length })}</span>
-            <small>{t("uncastVotes", { count: uncastCount })}</small>
-          </div>
+            <span>
+              {t("eliminateVotes", { yesVotes, eligibleVoters: voters.length })}
+              {" · "}
+              {t("requiredVotes", { required })}
+            </span>
+          </TableStatus>
         }
         advance={
           canResolve && (
@@ -104,28 +103,6 @@ export const FederationCollectiveBallot = ({
               {t("resolveVoting")}
             </button>
           )
-        }
-        phaseTools={
-          <details className="federation-ballot-tools">
-            <summary>{t("correction")}</summary>
-            {voters.map((p) => (
-              <div key={p.seat} className="federation-review-row">
-                <label htmlFor={`${id}-vote-${p.seat}`}>
-                  {t("liftVote", { seat: p.seat })} · {displayName(p)}
-                </label>
-                <select
-                  id={`${id}-vote-${p.seat}`}
-                  disabled={!eligibility.permitted}
-                  value={votes[p.seat] === undefined ? "unassigned" : votes[p.seat] ? "yes" : "no"}
-                  onChange={(event) => transcribe(p.seat, event.target.value)}
-                >
-                  <option value="unassigned">{t("unassigned")}</option>
-                  <option value="yes">{t("liftYes")}</option>
-                  <option value="no">{t("liftNo")}</option>
-                </select>
-              </div>
-            ))}
-          </details>
         }
       />
     </div>

@@ -2552,7 +2552,7 @@ try {
           .querySelector(".live-side-panel .timer-advance button")
           .getBoundingClientRect();
         const measure = () => {
-          const count = center.querySelector("span:last-child").getBoundingClientRect();
+          const count = center.querySelector(".game-details").getBoundingClientRect();
           return {
             count: count.toJSON(),
             inside:
@@ -2568,12 +2568,12 @@ try {
             ),
           };
         };
-        const identity = center.querySelector(".voting-candidate-identity");
+        const identity = center.querySelector(".table-player-name");
         const original = identity.textContent;
         try {
           const normal = measure();
           // Exercise the permitted three-line identity, not a randomly short drawn name.
-          identity.textContent = "#10 A candidate with a longer display name";
+          identity.textContent = "A candidate with a longer display name";
           return [normal, measure()];
         } finally {
           identity.textContent = original;
@@ -2593,7 +2593,7 @@ try {
                 .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
                 .map((animation) => animation.finished.catch(() => undefined)),
             );
-            const count = center.querySelector("span:last-child").getBoundingClientRect();
+            const count = center.querySelector(".game-details").getBoundingClientRect();
             const advance = document
               .querySelector(".live-side-panel .timer-advance button")
               .getBoundingClientRect();
@@ -3273,7 +3273,7 @@ try {
     });
     page.once("dialog", (dialog) => dialog.accept());
     await page.getByRole("button", { name: "Reset game to timeline checkpoint" }).click();
-    await page.getByRole("heading", { name: "Night one · Mafia agreement" }).waitFor();
+    await expect(page.locator(".phase-mafia-planning .game-header h1")).toHaveText("Night 1");
     if (!(await resetSave).ok()) throw new Error("Destructive snapshot Reset failed");
 
     await page.getByRole("button", { name: "Open Manage menu" }).click();
@@ -3320,7 +3320,7 @@ try {
     });
     await page.screenshot({ path: timelineRightScreenshotPath, fullPage: true });
     await page.getByRole("button", { name: "Back", exact: true }).click();
-    await page.getByRole("heading", { name: "Night one · Mafia agreement" }).waitFor();
+    await expect(page.locator(".phase-mafia-planning .game-header h1")).toHaveText("Night 1");
     await page.getByRole("button", { name: "Mafia asleep" }).click();
     await page.getByRole("button", { name: "Begin round zero" }).click();
     await page.getByRole("heading", { name: "Zero round" }).waitFor();
@@ -3448,10 +3448,10 @@ try {
     const votingCandidate = page.getByRole("status", { name: "Voting candidate" });
     await votingCandidate.waitFor();
     await assertVoteCountTypography(page);
-    const votingText = await votingCandidate.innerText();
-    if (!votingText.includes(`#${nominatorSeat} ${nominatorName}`)) {
-      throw new Error(`Voting candidate must include seat and name: ${votingText}`);
-    }
+    await expect(votingCandidate.locator(".table-player-name")).toHaveText(nominatorName);
+    await expect(
+      page.locator(".nomination-panel li[aria-current] .nomination-row-target"),
+    ).toHaveAccessibleName(`#${nominatorSeat} ${nominatorName}`);
     if ((await page.locator('.player-seat[title="Swipe down to issue a foul"]').count()) !== 10) {
       throw new Error("Voting must retain a downward-foul route for every active player");
     }
@@ -3711,7 +3711,7 @@ try {
       canBurn && burn.waitFor({ state: "attached", timeout: 4_000 }),
       page.getByRole("button", { name: "Begin night" }).click(),
     ]);
-    await page.getByRole("heading", { name: "Mafia shots" }).waitFor();
+    await page.locator(".game-shell.phase-night-mafia .table-status").waitFor();
     await expect(burn).toHaveCount(0);
     await assertRolePresentation(page, { masked: false, roleLighting: true, phase: "night-mafia" });
     await page.screenshot({
@@ -3820,10 +3820,12 @@ try {
     }
     await page.locator(".timeline-marker").first().click();
     await page.getByRole("button", { name: "Back" }).click();
-    await page.getByRole("heading", { name: "Mafia shots" }).waitFor();
+    await page.locator(".game-shell.phase-night-mafia .table-status").waitFor();
     await checkAction("Observed multiple shooting", "Evaluate Mafia shots");
     const evaluateShots = liveAdvance.getByRole("button", { name: "Evaluate Mafia shots" });
-    const assignmentSummary = await page.locator(".table-night-center strong").innerText();
+    const assignmentSummary = await page
+      .locator(".table-night-center .game-details > span")
+      .innerText();
     const selectedAfterTimeline = await page.locator(".shooter-button.is-selected").count();
     const evaluateDisabled = await evaluateShots.isDisabled();
     const durableAfterNightTimeline = await page.evaluate(() =>
@@ -3887,7 +3889,8 @@ try {
     assert.equal(acceptedShotEvent.payload.result.kind, "kill");
     assert.equal(acceptedShotEvent.payload.result.targetSeat, targetSeat);
     const result = page.getByRole("status", { name: "Deceased player", exact: true });
-    await expect(result.locator("strong")).toHaveText(`#${targetSeat} ${targetName}`);
+    await expect(result.locator(".table-player-name")).toHaveText(targetName);
+    await expect(result.locator(".game-details")).toContainText(`Seat ${targetSeat}`);
     const resultGeometry = await result.evaluate((status) => {
       const bounds = status.getBoundingClientRect();
       const center = status.closest(".table-center").getBoundingClientRect();
@@ -3907,20 +3910,20 @@ try {
     await page.screenshot({ path: mafiaResultScreenshotPath, fullPage: true });
     await checkAction("Continue night");
     await liveAdvance.getByRole("button", { name: "Continue night" }).click();
-    await page.getByRole("heading", { name: "Don check" }).waitFor();
+    await page.locator(".game-shell.phase-night-don .table-status").waitFor();
     if ((await page.getByRole("button", { name: /^Red card / }).count()) !== 0) {
       throw new Error("Don check must use swipe Red without inline Red buttons");
     }
     await checkAction("Skip Don check", "Don check");
     await liveAdvance.getByRole("button", { name: "Skip Don check" }).click();
-    await page.getByRole("heading", { name: "Sheriff check" }).waitFor();
+    await page.locator(".game-shell.phase-night-sheriff .table-status").waitFor();
     if ((await page.getByRole("button", { name: /^Red card / }).count()) !== 0) {
       throw new Error("Sheriff check must use swipe Red without inline Red buttons");
     }
     await checkAction("Skip Sheriff check", "Sheriff check");
     await liveAdvance.getByRole("button", { name: "Skip Sheriff check" }).click();
     stage("header-best-move");
-    await page.getByRole("heading", { name: "Best move" }).waitFor();
+    await page.locator(".game-shell.phase-best-move .table-status").waitFor();
     const postNightHighlight = page.locator(".player-seat.is-voting-highlight");
     if ((await postNightHighlight.count()) !== 1) {
       throw new Error("The night victim must stay brightly highlighted during Best move");
@@ -3970,8 +3973,9 @@ try {
     assert.equal(recordedBestMove.events.at(-1).type, "best-move.recorded");
     assert.deepEqual(recordedBestMove.events.at(-1).payload, {});
     assertCanonicalProjection(domain, getActiveBranch, recordedBestMove);
-    await page.getByRole("heading", { name: "Night complete" }).waitFor();
-    await expect(result.locator("strong")).toHaveText(`#${targetSeat} ${targetName}`);
+    await page.locator(".game-shell.phase-night-resolution .table-status").waitFor();
+    await expect(result.locator(".table-player-name")).toHaveText(targetName);
+    await expect(result.locator(".game-details")).toContainText(`Seat ${targetSeat}`);
     await expect(page.getByRole("button", { name: /^Red card / })).toHaveCount(0);
     await checkAction("Announce morning");
     const nightCompleteScreenshotPath = tableScreenshotPath.replace(
@@ -3980,7 +3984,7 @@ try {
     );
     await page.screenshot({ path: nightCompleteScreenshotPath, fullPage: true });
     await liveAdvance.getByRole("button", { name: "Announce morning", exact: true }).click();
-    await page.getByRole("heading", { name: "Goodbye speech" }).waitFor();
+    await page.locator(".game-shell.phase-goodbye-speech .table-status").waitFor();
     if ((await page.locator(".player-seat.is-voting-highlight").count()) !== 1) {
       throw new Error("The night victim must stay brightly highlighted during the goodbye speech");
     }
@@ -4023,7 +4027,7 @@ try {
     if ((await page.locator(".club-playing-card:not(.new-club-card)").count()) > 0)
       await page.locator(".club-playing-card:not(.new-club-card)").first().click();
     await page.waitForTimeout(950);
-    await page.getByRole("heading", { name: "Car-crash decision" }).waitFor();
+    await page.locator(".game-shell.phase-car-crash-decision .table-status").waitFor();
     await expect(page.getByRole("status", { name: "Car-crash decision" })).toContainText(
       "Eliminate-all vote",
     );
@@ -4040,7 +4044,7 @@ try {
     }
     await page.screenshot({ path: carCrashScreenshotPath, fullPage: true });
     await zeroVoteResolve.click();
-    await page.getByRole("heading", { name: "Car crash result" }).waitFor();
+    await page.locator(".game-shell.phase-car-crash-result .table-status").waitFor();
     await page
       .getByRole("status", { name: "Car-crash result" })
       .getByText("Players stay")
@@ -4101,7 +4105,7 @@ try {
     }
     await checkAction("Finish voting");
     await liveAdvance.getByRole("button", { name: "Finish voting" }).click();
-    await page.getByRole("heading", { name: "Car crash result" }).waitFor();
+    await page.locator(".game-shell.phase-car-crash-result .table-status").waitFor();
     await page.getByRole("status", { name: "Car-crash result" }).getByText("Eliminated").waitFor();
     if (
       (await page.locator(".player-seat.is-provisional-deceased").count()) !== 3 ||
@@ -4118,7 +4122,7 @@ try {
     );
     await page.screenshot({ path: carCrashResultScreenshotPath, fullPage: true });
     await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByRole("heading", { name: "Goodbye speech" }).waitFor();
+    await page.locator(".game-shell.phase-goodbye-speech .table-status").waitFor();
     await page.goto(storageMutationUrl, { waitUntil: "domcontentloaded" });
     await page.evaluate(async () => {
       const storageKey = "mafia-dashboard.game-session.v5";
@@ -4175,12 +4179,12 @@ try {
         );
       }
     };
-    await page.getByRole("heading", { name: "Don check" }).waitFor();
+    await page.locator(".game-shell.phase-night-don .table-status").waitFor();
     await assertDeceasedOwnerCheckActions("Don check");
     const deadDonScreenshotPath = tableScreenshotPath.replace(/\.png$/i, "-dead-don-check.png");
     await page.screenshot({ path: deadDonScreenshotPath, fullPage: true });
     await page.getByRole("button", { name: "Skip Don check" }).click();
-    await page.getByRole("heading", { name: "Sheriff check" }).waitFor();
+    await page.locator(".game-shell.phase-night-sheriff .table-status").waitFor();
     await assertDeceasedOwnerCheckActions("Sheriff check");
     const deadSheriffScreenshotPath = tableScreenshotPath.replace(
       /\.png$/i,
@@ -4188,7 +4192,7 @@ try {
     );
     await page.screenshot({ path: deadSheriffScreenshotPath, fullPage: true });
     await page.getByRole("button", { name: "Skip Sheriff check" }).click();
-    await page.getByRole("heading", { name: "Night complete" }).waitFor();
+    await page.locator(".game-shell.phase-night-resolution .table-status").waitFor();
     await page.goto(storageMutationUrl, { waitUntil: "domcontentloaded" });
     const staleGoodbyeFixture = await page.evaluate(async () => {
       const storageKey = "mafia-dashboard.game-session.v5";
@@ -4236,7 +4240,7 @@ try {
     if ((await page.locator(".club-playing-card:not(.new-club-card)").count()) > 0)
       await page.locator(".club-playing-card:not(.new-club-card)").first().click();
     await page.waitForTimeout(950);
-    await page.getByRole("heading", { name: "Goodbye speech" }).waitFor();
+    await page.locator(".game-shell.phase-goodbye-speech .table-status").waitFor();
     const staleGoodbyeHighlights = page.locator(".player-seat.is-voting-highlight");
     const staleGoodbyeHighlightState = {
       count: await staleGoodbyeHighlights.count(),
@@ -4611,7 +4615,7 @@ try {
     await page.getByRole("button", { name: `Draw role for ${nickname}`, exact: true }).click();
   }
   await page.getByRole("button", { name: "Begin Mafia planning stage" }).click();
-  await page.getByRole("heading", { name: "Night one · Mafia agreement" }).waitFor();
+  await expect(page.locator(".phase-mafia-planning .game-header h1")).toHaveText("Night 1");
   // Later live controls require Day 1, not the planning table. Advance through real controls.
   await page.getByRole("button", { name: "Mafia asleep" }).click();
   await page.getByRole("button", { name: "Begin round zero" }).click();

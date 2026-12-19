@@ -607,7 +607,7 @@ describe("App physical-count acceptance and recovery", () => {
       const view = renderWorkspace();
       if (route === "removal") {
         const prompt = await screen.findByText("Sheriff check pending");
-        expect(screen.getByRole("heading", { name: "Sheriff check" })).toBeVisible();
+        expect(screen.getByRole("heading", { name: `Night ${initial.day + 1}` })).toBeVisible();
         expect(prompt.closest('[role="status"]')).not.toBeNull();
         const center = prompt.closest(".table-center");
         expect(center).not.toHaveTextContent("Night complete");

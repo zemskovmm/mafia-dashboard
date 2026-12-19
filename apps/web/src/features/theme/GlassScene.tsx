@@ -16,8 +16,8 @@ const empty: SceneRect = [0, 0, 0, 0];
 const opticalHandoffMs = 120;
 
 const deviceRetryDelayMs = 500;
-const panelSelector =
-  ".glass-surface,.player-setup-card,.table-workspace,.nomination-panel,.timer-panel";
+// Voting order sits directly on the sidebar. Only its nominee rows need a lens.
+const panelSelector = ".glass-surface,.player-setup-card,.table-workspace,.timer-panel";
 const surfaceSelector = `[data-player-glass],${panelSelector},button`;
 // Overlay stacking, top-layer clipping and embedded media are DOM-owned. Never
 // flatten their materials (or a developer card preview) into the workspace.
@@ -340,7 +340,7 @@ export const GlassScene = ({
         height: view[3],
         table: tableRect,
         panel: visibleRect(root.querySelector(".live-side-panel")),
-        nomination: visibleRect(root.querySelector(".nomination-panel")),
+        nomination: visibleRect(root.querySelector(".nomination-panel ol")),
         workspace: visibleRect(workspace),
         workspaceRadius:
           workspace === null ? 0 : parseFloat(getComputedStyle(workspace).borderTopLeftRadius),

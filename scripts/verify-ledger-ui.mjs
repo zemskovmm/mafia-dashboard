@@ -1016,21 +1016,21 @@ export async function runLedgerScenarios({ page, baseUrl, club, players, api, ev
         await button(words.ledger).click();
         assert.deepEqual((await settled()).current.state, before.current.state);
         if (phase === "car-crash-decision") {
-          await page.locator(".federation-ballot-tools summary").click();
-          const corrections = page.locator(".federation-ballot-tools select");
-          await expect(corrections).toHaveCount(10);
-          await corrections.first().selectOption("yes");
-          await corrections.nth(1).selectOption("no");
+          const voter = (seat) => row(seat).locator(".ledger-player-action");
+          await expect(page.locator(".federation-ballot-tools")).toHaveCount(0);
+          await voter(1).click();
+          await voter(2).click();
+          await voter(2).click();
           const draft = await settled({ draft: true });
-          await verifySidebar(`${tag}-expanded`);
+          await verifySidebar(`${tag}-draft`);
           await button(words.table).click();
+          await expect(page.locator(".federation-ballot-tools")).toHaveCount(0);
           await button(words.ledger).click();
           assert.deepEqual((await settled({ draft: true })).current.state, draft.current.state);
-          await page.locator(".federation-ballot-tools summary").click();
-          await corrections.first().hover();
-          await page.mouse.wheel(0, 3000);
-          await expect(corrections.last()).toBeInViewport();
-          await corrections.last().selectOption("yes");
+          await expect(voter(1)).toHaveAttribute("aria-pressed", "true");
+          await expect(voter(2)).toHaveAttribute("aria-pressed", "false");
+          await voter(10).click();
+          await expect(voter(10)).toHaveAttribute("aria-pressed", "true");
           await settled({ draft: true });
           await capture(`${tag}-correction`);
         }

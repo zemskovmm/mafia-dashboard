@@ -348,21 +348,32 @@ describe.each(views)("%s host-controller parity", (view) => {
     expect(initial.phase).toBe("car-crash-decision");
     const h = mount(initial, view);
     click("Vote as Player 1 to eliminate all car-crash players");
-    expectPhasePlacement(screen.getByLabelText("Lift vote for #2 · Player 2"));
-    select("Lift vote for #2 · Player 2", "no");
+    expectPhasePlacement(button("Finish voting"));
+    expect(screen.queryByText("Correct transcription")).toBeNull();
+    click("Vote as Player 2 to eliminate all car-crash players");
+    click("Vote as Player 2 to eliminate all car-crash players");
     const partial = h.game();
     expect(partial.carCrashVotes).toEqual({ 1: true, 2: false });
     const changes = h.changed.mock.calls.length;
     switchView(otherView(view));
-    expect(screen.getByLabelText("Lift vote for #1 · Player 1")).toHaveValue("yes");
-    expectPhasePlacement(screen.getByLabelText("Lift vote for #1 · Player 1"));
-    expect(screen.getByLabelText("Lift vote for #2 · Player 2")).toHaveValue("no");
+    expect(button("Vote as Player 1 to eliminate all car-crash players")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expectPhasePlacement(button("Finish voting"));
+    expect(button("Vote as Player 2 to eliminate all car-crash players")).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
     click("Vote as Player 3 to eliminate all car-crash players");
     switchView(view);
     expect(h.changed).toHaveBeenCalledTimes(changes + 1);
-    expect(screen.getByLabelText("Lift vote for #3 · Player 3")).toHaveValue("yes");
-    select("Lift vote for #1 · Player 1", "unassigned");
-    expect(h.game().carCrashVotes?.[1]).toBeUndefined();
+    expect(button("Vote as Player 3 to eliminate all car-crash players")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    click("Vote as Player 1 to eliminate all car-crash players");
+    expect(h.game().carCrashVotes?.[1]).toBe(false);
     click("Vote as Player 1 to eliminate all car-crash players");
     expect(h.accepted).not.toHaveBeenCalled();
     const draft = h.game();

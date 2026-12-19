@@ -1,6 +1,7 @@
 import type { Message } from "./types.js";
 
 const en = {
+  "best.status": "Best Move",
   "best.prompt": "Select three other players",
   "best.select": "Select player {seat} for Best Move",
   "best.deselect": "Deselect player {seat} from Best Move",
@@ -10,6 +11,7 @@ const en = {
   "best.record": "Record Best Move",
 } as const satisfies Record<string, Message>;
 const ru = {
+  "best.status": "Лучший ход",
   "best.prompt": "Выберите трёх других игроков",
   "best.select": "Выбрать игрока {seat} для лучшего хода",
   "best.deselect": "Убрать игрока {seat} из лучшего хода",

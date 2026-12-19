@@ -89,9 +89,9 @@ describe("federation NightStage", () => {
     await user.click(target);
     expect(first).toHaveAttribute("aria-pressed", "false");
     expect(target).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("status")).toHaveTextContent(
-      `#${sheriff.seat} ${playerLabel(sheriff)}`,
-    );
+    const selection = screen.getByRole("status");
+    expect(selection.querySelector(".table-player-name")).toHaveTextContent(playerLabel(sheriff));
+    expect(selection.querySelector(".game-details")).toHaveTextContent(`Seat ${sheriff.seat}`);
     expect(changed).not.toHaveBeenCalled();
     expect(accepted).not.toHaveBeenCalled();
     await user.click(button("Don check"));
@@ -337,8 +337,10 @@ describe("federation NightStage", () => {
           name: locale === "en" ? "Announce morning" : "Объявить утро",
         }),
       ).toBeEnabled();
-      expect(screen.getByRole("status")).toHaveTextContent(
-        `#${victim.seat} ${playerLabel(victim)}`,
+      const morning = screen.getByRole("status");
+      expect(morning.querySelector(".table-player-name")).toHaveTextContent(playerLabel(victim));
+      expect(morning.querySelector(".game-details")).toHaveTextContent(
+        `${locale === "en" ? "Seat" : "Место"} ${victim.seat}`,
       );
     },
   );

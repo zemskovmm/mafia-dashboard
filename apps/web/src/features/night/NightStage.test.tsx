@@ -95,9 +95,8 @@ describe("NightStage", () => {
       );
       expect(container.querySelector('[data-player-glass="deceased"]')).toBeNull();
       const status = screen.getByRole("status", { name: "Deceased player" });
-      expect(status.querySelector("strong")).toHaveTextContent(
-        `#${target.seat} ${playerLabel(target)}`,
-      );
+      expect(status.querySelector("strong")).toHaveTextContent(playerLabel(target));
+      expect(status.querySelector(".game-details")).toHaveTextContent(`Seat ${target.seat}`);
       expect(status.querySelector(".liquid-card-glass")).toBeNull();
       if (phase === "night-resolution") expect(status).toHaveTextContent("Night complete");
       else expect(status).not.toHaveTextContent("Night complete");
@@ -195,12 +194,11 @@ describe("NightStage", () => {
       const result = screen.getByRole("status", {
         name: locale === "en" ? "Don check result" : "Результат проверки Дона",
       });
-      const checked =
-        locale === "en"
-          ? `Don checked #${target.seat} · ${playerLabel(target)}`
-          : `Дон проверил №${target.seat} · ${playerLabel(target)}`;
-      expect(result).toHaveTextContent(checked);
-      expect(result.querySelector("strong")).toHaveTextContent(
+      expect(result.querySelector(".table-prompt")).toHaveTextContent(
+        locale === "en" ? "Don check" : "Проверка Дона",
+      );
+      expect(result.querySelector("strong")).toHaveTextContent(playerLabel(target));
+      expect(result.querySelector(".game-details")).toHaveTextContent(
         locale === "en" ? "Not the Sheriff" : "Не является Шерифом",
       );
       expect(result.querySelector(".secret-result")).toBeNull();
@@ -257,12 +255,11 @@ describe("NightStage", () => {
       const result = screen.getByRole("status", {
         name: locale === "en" ? "Sheriff check result" : "Результат проверки Шерифа",
       });
-      const checked =
-        locale === "en"
-          ? `Sheriff checked #${target.seat} · ${playerLabel(target)}`
-          : `Шериф проверил №${target.seat} · ${playerLabel(target)}`;
-      expect(result).toHaveTextContent(checked);
-      expect(result.querySelector("strong")).toHaveTextContent(meaning);
+      expect(result.querySelector(".table-prompt")).toHaveTextContent(
+        locale === "en" ? "Sheriff check" : "Проверка Шерифа",
+      );
+      expect(result.querySelector("strong")).toHaveTextContent(playerLabel(target));
+      expect(result.querySelector(".game-details")).toHaveTextContent(meaning);
       expect(result.querySelector(".secret-result")).toBeNull();
       expect(result.querySelector('small svg[aria-hidden="true"]')).toHaveClass(
         team === "black" ? "lucide-thumbs-down" : "lucide-thumbs-up",
@@ -506,9 +503,9 @@ describe("NightStage", () => {
       screen.getAllByRole("button", { name: new RegExp(`from target ${playerLabel(deceased)}$`) }),
     ).toHaveLength(3);
     await user.click(screen.getByRole("button", { name: /evaluate mafia shots/i }));
-    expect(screen.getByRole("status", { name: "Mafia shots had no effect" })).toHaveTextContent(
-      `${playerLabel(deceased)} was already out`,
-    );
+    const noEffect = screen.getByRole("status", { name: "Mafia shots had no effect" });
+    expect(noEffect.querySelector("strong")).toHaveTextContent(playerLabel(deceased));
+    expect(noEffect.querySelector(".game-details")).toHaveTextContent("Already out");
     expect(screen.getByRole("status", { name: "Mafia shots had no effect" })).not.toHaveAttribute(
       "data-player-glass",
     );

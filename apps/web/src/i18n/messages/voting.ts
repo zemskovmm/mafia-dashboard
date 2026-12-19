@@ -5,11 +5,6 @@ const englishVotingMessages = {
   ballotTools: "Ballot rules & review",
   ballotRulesLabel: "Rules",
   closeBallotTools: "Close ballot tools",
-  liftVote: "Lift vote for #{seat}",
-  liftYes: "Yes — eliminate all tied players",
-  liftNo: "No — players stay",
-  liftDraftGuidance:
-    "Transcribe Yes or No explicitly. Unassigned votes are unknown, not No. These counts remain a draft until the judge accepts the result.",
   noGenericSkip:
     "Federation ballots cannot be skipped by host choice. Only named rule exceptions or disciplinary cancellation may bypass a required ballot.",
   whyCancelled: "Why was voting cancelled?",
@@ -53,7 +48,7 @@ const englishVotingMessages = {
   acceptanceOpen: "Acceptance open",
   countStopped: "Count accepted — STOP",
   waitingCall: "Waiting for ordered call",
-  uncastVotes: "Unassigned votes: {count}",
+  requiredVotes: "{required} required",
   beginNight: "Begin night",
   candidate: "Candidate {current} of {total}",
   candidateLabel: "Voting candidate",
@@ -96,11 +91,6 @@ const russianVotingMessages = {
   ballotTools: "Правила и проверка голосования",
   ballotRulesLabel: "Правила",
   closeBallotTools: "Закрыть инструменты голосования",
-  liftVote: "Голос за коллективное удаление от №{seat}",
-  liftYes: "Да — удалить всех игроков с равными голосами",
-  liftNo: "Нет — игроки остаются",
-  liftDraftGuidance:
-    "Явно запишите «Да» или «Нет». Нераспределённые голоса неизвестны, а не означают «Нет». Подсчёт остаётся черновиком до принятия результата судьёй.",
   noGenericSkip:
     "Ведущий не может пропустить голосование по своему выбору. Обязательное голосование отменяется только по конкретному исключению правил или дисциплинарному основанию.",
   whyCancelled: "Почему отменено голосование?",
@@ -144,7 +134,7 @@ const russianVotingMessages = {
   acceptanceOpen: "Приём голосов открыт",
   countStopped: "Подсчёт принят — СТОП",
   waitingCall: "Ожидание вызова по порядку",
-  uncastVotes: "Нераспределённые голоса: {count}",
+  requiredVotes: "Нужно: {required}",
   beginNight: "Начать ночь",
   candidate: "Кандидат {current} из {total}",
   candidateLabel: "Кандидат голосования",

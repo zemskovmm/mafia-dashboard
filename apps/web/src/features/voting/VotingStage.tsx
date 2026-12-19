@@ -10,6 +10,7 @@ import type { CanonicalGameEventDraft, GameState, LegalVotingSkipReason } from "
 import { useMessages } from "../../i18n/I18nProvider.js";
 import { votingMessages } from "../../i18n/messages/voting.js";
 import { HostBoard } from "../game/HostBoard.js";
+import { TableStatus } from "../game/TableStatus.js";
 import { usePlayerDisplayName } from "../players/player-display.js";
 import type { RulePassage } from "../rules/rules-types.js";
 
@@ -171,7 +172,14 @@ export const VotingStage = ({
           inactive: player.status !== "active",
         }))}
         onSeatFoul={onFoul}
-        center={<BallotRuling game={game} status={status} question={question} passage={passage} />}
+        center={
+          <TableStatus
+            label={status}
+            status={
+              <BallotRuling game={game} status={status} question={question} passage={passage} />
+            }
+          />
+        }
         advance={
           game.phase !== "car-crash-decision" && (
             <button type="button" onClick={beginNightFromAcceptedState}>
@@ -222,9 +230,12 @@ export const VotingStage = ({
         onSeatPenalty={onSeatPenalty}
         onSeatFoul={onFoul}
         center={
-          <div className="table-vote-center" role="status" aria-label={t("carCrashResult")}>
-            <span className="table-prompt">{t("carCrashResult")}</span>
-            <strong>{result.eliminate ? t("eliminated") : t("playersStay")}</strong>
+          <TableStatus
+            className="table-vote-center"
+            label={t("carCrashResult")}
+            status={t("carCrashResult")}
+          >
+            <span>{result.eliminate ? t("eliminated") : t("playersStay")}</span>
             <span>{names}</span>
             <span>
               {t("eliminateVotes", {
@@ -232,7 +243,7 @@ export const VotingStage = ({
                 eligibleVoters: result.eligibleVoters,
               })}
             </span>
-          </div>
+          </TableStatus>
         }
         advance={
           <button

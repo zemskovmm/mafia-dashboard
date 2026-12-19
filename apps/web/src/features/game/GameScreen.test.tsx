@@ -440,7 +440,7 @@ describe("GameScreen", () => {
     expect(screen.getAllByTitle("Смахните вниз, чтобы выдать фол")).toHaveLength(10);
   });
 
-  it("keeps the phase title and table controls without a repeated phase banner in live and preview states", () => {
+  it("shows the game period in the live Table header and the activity on the table, preserving Preview", () => {
     const planning = createPlanningGame();
     const day = createDayGame();
     const props = {
@@ -451,25 +451,22 @@ describe("GameScreen", () => {
     };
     const { rerender, container } = render(<GameScreen {...props} game={planning} />);
 
-    expect(
-      screen.getByRole("heading", { level: 1, name: /Night one · Mafia agreement/i }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Night 1" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Mafia asleep/i })).toBeInTheDocument();
     expect(container.querySelector(".table-check-center")).toHaveTextContent(
       "60 seconds · Mafia agrees on the target order.",
     );
-    expect(container.querySelector(".table-check-center .table-prompt")).toBeNull();
+    expect(container.querySelector(".table-prompt")).toHaveTextContent("Mafia agreement");
+    expect(container.querySelector(".table-player-name")).toBeNull();
     expect(container.querySelector(".game-shell .phase-banner")).toBeNull();
 
     rerender(<GameScreen {...props} game={{ ...planning, phase: "sheriff-identification" }} />);
-    expect(
-      screen.getByRole("heading", { level: 1, name: /Night one · Sheriff greeting/i }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Night 1" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Begin round zero/i })).toBeInTheDocument();
     expect(container.querySelector(".table-check-center")).toHaveTextContent(
       "Wake the Sheriff. Give them 10 seconds to look around the table and greet the host.",
     );
-    expect(container.querySelector(".table-check-center .table-prompt")).toBeNull();
+    expect(container.querySelector(".table-prompt")).toHaveTextContent("Sheriff greeting");
     expect(container.querySelector(".game-shell .phase-banner")).toBeNull();
 
     rerender(<GameScreen {...props} game={day} />);
@@ -479,23 +476,23 @@ describe("GameScreen", () => {
     expect(container.querySelector(".game-shell .phase-banner")).toBeNull();
 
     rerender(<GameScreen {...props} game={{ ...day, phase: "night-mafia" }} />);
-    expect(screen.getByRole("heading", { level: 1, name: /mafia shots/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Night 2" })).toBeInTheDocument();
+    expect(container.querySelector(".table-prompt")).toHaveTextContent("Mafia shots");
+    expect(container.querySelector(".table-player-name")).toBeNull();
     expect(container.querySelector(".game-shell .phase-banner")).toBeNull();
 
-    rerender(
-      <GameScreen
-        {...props}
-        game={{
-          ...day,
-          phase: "voting",
-          nominations: [{ nominatorSeat: 1, candidateSeat: 4, order: 1 }],
-          turnOrder: [4],
-          currentTurnIndex: 0,
-          votingRound: "initial",
-        }}
-      />,
-    );
-    expect(screen.getByRole("heading", { level: 1, name: /voting/i })).toBeInTheDocument();
+    const ballot = startVoting({
+      ...day,
+      nominations: [
+        { nominatorSeat: 1, candidateSeat: 4, order: 1 },
+        { nominatorSeat: 2, candidateSeat: 6, order: 2 },
+      ],
+    });
+    rerender(<GameScreen {...props} game={ballot} />);
+    expect(screen.getByRole("heading", { level: 1, name: "Zero round" })).toBeInTheDocument();
+    expect(container.querySelector(".table-prompt")).toHaveTextContent(/^Voting$/);
+    expect(container.querySelector(".table-player-name")).toHaveTextContent(/^Player 4$/);
+    expect(container.querySelector(".game-details")).toHaveTextContent("Candidate 1 of 2");
     expect(container.querySelector(".game-shell .phase-banner")).toBeNull();
 
     rerender(<GameScreen {...props} game={planning} mode="preview" previewSequence={1} />);
@@ -711,16 +708,12 @@ describe("GameScreen", () => {
     const onEvent = vi.fn<(type: string, payload: Record<string, unknown>) => void>();
     render(<Harness onEvent={onEvent} />);
 
-    expect(
-      screen.getByRole("heading", { name: /Night one · Mafia agreement/i }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Night 1" })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /seat \d+: player/i })).toHaveLength(10);
 
     await user.click(screen.getByRole("button", { name: /Mafia asleep/i }));
 
-    expect(
-      screen.getByRole("heading", { name: /Night one · Sheriff greeting/i }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Night 1" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /Begin round zero/i }));
 
     expect(screen.getByRole("heading", { name: /Zero round/i })).toBeInTheDocument();
@@ -834,7 +827,8 @@ describe("GameScreen", () => {
       />,
     );
 
-    expect(screen.getByRole("heading", { name: /car crash/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Zero round" })).toBeInTheDocument();
+    expect(screen.getByText("30-second speech")).toBeVisible();
     expect(screen.getByText("Car crash speech").nextElementSibling).toHaveTextContent("Player 4");
     expect(
       screen.queryByRole("button", { name: /start player 4 30-second turn/i }),
@@ -992,7 +986,8 @@ describe("GameScreen", () => {
     expect(screen.getByText("Current speaker").nextElementSibling).toHaveTextContent("Player 10");
     await user.click(screen.getByRole("button", { name: "Begin night" }));
 
-    expect(screen.getByRole("heading", { name: "Mafia shots" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Night 2" })).toBeInTheDocument();
+    expect(screen.getByText("Mafia shots")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Voting" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Resolve voting" })).not.toBeInTheDocument();
     const nominee = screen.getByRole("button", {
@@ -1033,7 +1028,8 @@ describe("GameScreen", () => {
     expect(screen.getByText("Current speaker").nextElementSibling).toHaveTextContent("Player 10");
     expect(screen.queryByRole("button", { name: "Begin voting" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Begin night" }));
-    expect(screen.getByRole("heading", { name: "Mafia shots" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Night 2" })).toBeInTheDocument();
+    expect(screen.getByText("Mafia shots")).toBeInTheDocument();
   });
 
   it("eliminates every nominee approved by the car-crash ballot", async () => {
@@ -1060,7 +1056,7 @@ describe("GameScreen", () => {
     render(<CarCrashHarness />);
     await user.click(screen.getByRole("button", { name: "Finish voting" }));
 
-    expect(screen.getByRole("heading", { name: "Car crash result" })).toBeInTheDocument();
+    expect(screen.getByText("Car-crash result")).toBeInTheDocument();
     expect(screen.getByRole("status", { name: "Car-crash result" })).toHaveTextContent(
       "Eliminated",
     );
@@ -1073,7 +1069,7 @@ describe("GameScreen", () => {
     expect(screen.getAllByTitle("Swipe down to issue a foul")).toHaveLength(10);
 
     await user.click(screen.getByRole("button", { name: "Continue" }));
-    expect(screen.getByRole("heading", { name: "Goodbye speech" })).toBeInTheDocument();
+    expect(screen.getByText("Final words")).toBeInTheDocument();
     const first = screen.getByRole("button", { name: "Seat 4: Player 4" });
     const second = screen.getByRole("button", { name: "Seat 6: Player 6" });
     expect(first).toHaveClass("status-eliminated", "is-voting-highlight");
@@ -1084,7 +1080,8 @@ describe("GameScreen", () => {
     expect(first).not.toHaveClass("is-voting-highlight");
     expect(second).toHaveClass("is-voting-highlight");
     await user.click(screen.getByRole("button", { name: "Begin night" }));
-    expect(screen.getByRole("heading", { name: "Mafia shots" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Night 2" })).toBeInTheDocument();
+    expect(screen.getByText("Mafia shots")).toBeInTheDocument();
   });
 
   it("does not present an inactive restored current speaker as the active turn", () => {

@@ -126,7 +126,7 @@
   .glass-surface.is-specular[data-glass-painted="true"]::before {
   content: none;
 }
-.app-shell[data-glass-settings] :is(.nomination-panel, .timer-panel) {
+.app-shell[data-glass-settings] .timer-panel {
   --host-glass-panel-floor: 0.8;
 }
 .app-shell[data-glass-settings] .table-workspace {
@@ -137,7 +137,6 @@
     .glass-surface,
     .table-workspace,
     .round-table,
-    .nomination-panel,
     .player-setup-card,
     .timer-panel
   )[data-glass-painted="true"] {
@@ -163,9 +162,13 @@
 .app-shell[data-glass-settings] .nomination-panel li::after {
   content: none !important;
 }
+/* The selected row already has a gold edge; don't draw the child rim over it. */
 .app-shell[data-glass-settings] .nomination-panel li.is-voting-highlight {
   border-color: #ffe9ac;
-  box-shadow: inset 0 0 14px #ffd76618;
+  box-shadow: none;
+}
+.nomination-panel li[aria-current] .liquid-card-glass__rim {
+  display: none;
 }
 .app-shell[data-glass-settings] .nomination-panel li :is(.nomination-copy, .nomination-total) {
   background: none;
