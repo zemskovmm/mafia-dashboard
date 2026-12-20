@@ -229,9 +229,13 @@ describe("federation NightStage", () => {
         name: locale === "en" ? "Evaluate Mafia shots" : "Определить результат выстрелов мафии",
       });
       const actions = document.querySelectorAll(".phase-action-row > button");
-      expect(actions).toHaveLength(2);
-      expect(actions[0]).toBe(toggle);
-      expect(actions[1]).toBe(evaluate);
+      expect(actions).toHaveLength(3);
+      expect(actions[0]).toHaveAccessibleName(
+        locale === "en" ? "Reset shot assignments" : "Сбросить назначения выстрелов",
+      );
+      expect(actions[0]).toBeEnabled();
+      expect(actions[1]).toBe(toggle);
+      expect(actions[2]).toBe(evaluate);
       for (const action of [toggle, evaluate]) {
         expect(action.textContent).toBe("");
         expect(action.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
