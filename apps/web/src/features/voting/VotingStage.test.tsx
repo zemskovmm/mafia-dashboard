@@ -298,6 +298,10 @@ describe("Federation voting", () => {
       4: 4,
       5: 4,
       6: 4,
+      7: 6,
+      8: 6,
+      9: 6,
+      10: 6,
     });
     const onGameChange = vi.fn();
     const onResolved = vi.fn();
@@ -547,7 +551,7 @@ describe("Federation voting", () => {
     expect(screen.queryByRole("button", { name: "Finish voting" })).toBeNull();
   });
 
-  it("offers an explicit determined early close without STOP or fabricated uncast remainder", async () => {
+  it("requires all votes even after a decisive lead and keeps Finish in place during correction", async () => {
     const user = userEvent.setup();
     let game = federationVotingGame();
     const drafts: CanonicalGameEventDraft[] = [
@@ -569,17 +573,29 @@ describe("Federation voting", () => {
     await user.click(screen.getByRole("button", { name: "Player 1 voted for seat 4" }));
     expect(advance).toHaveTextContent("Next candidate");
     await user.click(screen.getByRole("button", { name: "Vote as Player 1 for Player 4" }));
+    expect(screen.getByRole("button", { name: "Next candidate" })).toBe(advance);
+    expect(federationState().voteAssignments[7]).toBeUndefined();
+    await user.click(advance);
+    expect(federationState().phase).toBe("voting");
     expect(screen.queryByRole("button", { name: "Next candidate" })).toBeNull();
     expect(screen.getByRole("button", { name: "Finish voting" })).toBe(advance);
+    await user.click(screen.getByRole("button", { name: "Player 10 voted for seat 6" }));
+    expect(screen.getByRole("button", { name: "Finish voting" })).toBe(advance);
+    expect(advance).toBeDisabled();
+    events.mockClear();
+    await user.click(advance);
+    expect(events).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Vote as Player 10 for Player 6" }));
+    const votes = { 1: 4, 2: 4, 3: 4, 4: 4, 5: 4, 6: 4, 7: 6, 8: 6, 9: 6, 10: 6 };
     expect(advance).toBeEnabled();
     await user.click(advance);
     expect(federationState().phase).toBe("goodbye-speech");
-    expect(federationState().voteAssignments).toEqual({ 1: 4, 2: 4, 3: 4, 4: 4, 5: 4, 6: 4 });
+    expect(federationState().voteAssignments).toEqual(votes);
     expect(events).toHaveBeenLastCalledWith({
       type: "voting.resolved",
       payload: {
-        voteAssignments: { 1: 4, 2: 4, 3: 4, 4: 4, 5: 4, 6: 4 },
-        result: { kind: "winner", seats: [4], totals: { 4: 6, 6: 0 } },
+        voteAssignments: votes,
+        result: { kind: "winner", seats: [4], totals: { 4: 6, 6: 4 } },
       },
     });
   });
@@ -720,15 +736,16 @@ describe("Federation voting", () => {
     await user.click(advance);
     expect(screen.getByRole("button", { name: "Finish voting" })).toBe(advance);
     await user.click(screen.getByRole("button", { name: "Player 10 voted for seat 6" }));
+    expect(advance).toBeDisabled();
     const corrected = federationState();
     expect(corrected.voteAssignments[10]).toBeUndefined();
     events.mockClear();
     rerender(<FederationHarness key="restored" initial={corrected} onAccepted={events} />);
     expect(federationState()).toEqual(corrected);
     expect(events).not.toHaveBeenCalled();
-    expect(
-      screen.queryByRole("button", { name: /Next candidate|Finish voting|Continue/ }),
-    ).toBeNull();
+    expect(screen.getByRole("button", { name: "Finish voting" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Next candidate" })).toBeNull();
+
     const last = screen.getByRole("button", { name: "#6 Player 6" });
     expect(last).toHaveAttribute("aria-pressed", "true");
     await user.click(last);
@@ -791,7 +808,7 @@ describe("VotingStage", () => {
         onEvent={() => undefined}
       />,
     );
-    expect(screen.queryByRole("button", { name: "Finish voting" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Finish voting" })).toBeDisabled();
   });
 
   it("presents the same simple-majority ballot after a two-player repeated tie", () => {
@@ -1075,7 +1092,7 @@ describe("VotingStage", () => {
     await readRuling(
       "How does voting normally finish?",
       "voting",
-      "The host explicitly finishes a complete or mathematically decided ballot.",
+      "The host explicitly finishes after every eligible vote is assigned.",
     );
   });
 

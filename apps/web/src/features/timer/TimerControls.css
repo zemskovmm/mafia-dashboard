@@ -8,6 +8,26 @@
   z-index: 1;
 }
 
+.timer-display.timer-feedback-button > .timer-signal {
+  position: absolute;
+  top: 11px;
+  right: 11px;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.timer-display .timer-signal[data-signal="running"] {
+  border-radius: 50%;
+  background: #65e7a9;
+  box-shadow: 0 0 0 3px rgb(101 231 169 / 12%);
+}
+
+.timer-display .timer-signal[data-signal="paused"] {
+  border-inline: 3px solid #ffca76;
+}
+
 .timer-feedback-button:disabled > .activation-glass-sweep {
   visibility: hidden;
 }

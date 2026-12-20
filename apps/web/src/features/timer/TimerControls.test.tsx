@@ -85,13 +85,22 @@ describe("TimerControls", () => {
     render(<TimerControls />);
     const face = screen.getByRole("button", { name: "Timer face" });
     const home = face.parentElement;
+    expect(face.querySelector(".timer-signal")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Start 20 second timer" }));
+    expect(face).toHaveAccessibleDescription("Running");
+    expect(face.querySelector(".timer-signal")).toHaveAttribute("data-signal", "running");
+    expect(face).not.toHaveTextContent(/Running|Timer/);
     fireEvent.click(face, { detail: 1 });
     expect(screen.getByRole("button", { name: "Resume timer" })).toBe(face);
+    expect(face).toHaveAccessibleDescription("Paused");
+    expect(face.querySelector(".timer-signal")).toHaveAttribute("data-signal", "paused");
+    expect(face).not.toHaveTextContent(/Paused|Timer/);
     expect(home).toHaveTextContent("20");
     fireEvent.click(face, { detail: 2 });
     expect(home).toContainElement(screen.getByRole("button", { name: "Timer face" }));
     expect(home).toHaveTextContent("00");
+    expect(face.querySelector(".timer-signal")).toBeNull();
+    expect(face).not.toHaveAttribute("aria-description");
   });
 
   describe("activation glass feedback", () => {

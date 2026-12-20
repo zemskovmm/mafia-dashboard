@@ -274,8 +274,8 @@ describe.each(views)("%s host-controller parity", (view) => {
     click("Player 1 voted for seat 2");
     expect(h.game().voteAssignments).toEqual({});
     for (let voter = 1; voter <= 6; voter++) click(`Vote as Player ${voter} for Player 2`);
-    expectPhasePlacement(button("Finish voting"));
-    expect(screen.queryByRole("button", { name: "Next candidate" })).toBeNull();
+    expectPhasePlacement(button("Next candidate"));
+    expect(screen.queryByRole("button", { name: "Finish voting" })).toBeNull();
     click("Player 6 voted for seat 2");
     expect(button("Next candidate")).toBeEnabled();
     openPenalty(view, 1);
@@ -309,6 +309,7 @@ describe.each(views)("%s host-controller parity", (view) => {
     expectLocked(button("Player 1 voted for seat 2"));
     click("Player 7 voted for seat 3");
     expect(h.game().voteAssignments[7]).toBeUndefined();
+    expect(button("Finish voting")).toBeDisabled();
     click("Vote as Player 7 for Player 3");
     const before = h.game();
     click("Finish voting");

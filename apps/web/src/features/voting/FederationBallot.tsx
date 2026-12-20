@@ -40,6 +40,12 @@ export const FederationBallot = ({
 
   const candidateIndex = game.turnOrder.indexOf(liveSeat);
   const nextSeat = game.turnOrder[candidateIndex + 1];
+  // The domain also accepts conclusive partial results for replay, not live entry.
+  const complete = game.players.every(
+    ({ status, seat }) => status !== "active" || game.voteAssignments[seat] !== undefined,
+  );
+  const finish = nextSeat === undefined || complete;
+  const blocked = paused || (finish && (!complete || !canResolve));
   const submit = (event: CanonicalGameEventDraft) => {
     if (onAcceptedEvent !== undefined) onAcceptedEvent(event);
     else {
@@ -107,16 +113,14 @@ export const FederationBallot = ({
           </TableStatus>
         }
         advance={
-          (canResolve || nextSeat !== undefined) && (
-            <button
-              type="button"
-              data-tutorial-action={canResolve ? "finish-voting" : "next-candidate"}
-              disabled={paused}
-              onClick={canResolve ? onResolve : advance}
-            >
-              {t(canResolve ? "resolveVoting" : "nextCandidate")}
-            </button>
-          )
+          <button
+            type="button"
+            data-tutorial-action={finish ? "finish-voting" : "next-candidate"}
+            disabled={blocked}
+            onClick={blocked ? undefined : finish ? onResolve : advance}
+          >
+            {t(finish ? "resolveVoting" : "nextCandidate")}
+          </button>
         }
       />
     </div>

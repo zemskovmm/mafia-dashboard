@@ -170,7 +170,7 @@ The queue changes only IFrame playback order. Account authorization remains read
 ## 8. Timer behavior
 
 - Preset buttons: **+60**, **+30**, **+20**, and **+10**.
-- Pressing a preset immediately starts/replaces the active countdown; the timer face pauses or resumes it.
+- Pressing a preset immediately starts/replaces the active countdown; the timer face pauses or resumes it. A green dot in the top-right corner means running, amber bars mean paused, and the corner clears on reset or expiry.
 - Recommended durations are 60 seconds for ordinary speech/planning, 30 for tie/restored free-seating/short-table speech, 20 for Best Move and 10 for Sheriff greeting/checks. The host starts the applicable timer explicitly.
 - When remaining time first reaches 10 seconds, play one faint chime and show a subtle warning state.
 - A 10-second timer plays the warning once at start.
@@ -213,7 +213,7 @@ The queue changes only IFrame playback order. Account authorization remains read
 - Tapping an assigned voter again removes/reassigns the vote only through an explicit action.
 - Eliminated/red-carded players cannot vote.
 - Candidate totals and unassigned eligible voters remain visible.
-- One full-width button shows Next candidate until a complete or mathematically conclusive ballot permits Finish voting instead. Finishing is explicit. Never show a separate finish flag or infer votes from an early finish. A mere lead is insufficient. A cleared final vote can be corrected without automatic refill.
+- One full-width button shows Next candidate until the last candidate or a complete count. Finish voting stays visible on the last candidate but is disabled until every eligible vote is assigned and the ballot is valid and undisputed. A decisive lead is not enough. Correcting a vote never triggers automatic refill or completion.
 - A count dispute immediately pauses further voting until the judge acknowledges external video review and records the final ruling. Physical vote acceptance remains a judge decision, not an app-timer measurement.
 - A lone zero-round nominee is not voted out; a lone later nominee leaves with all votes when discussion ends. Generic convenience skip is not a federation rule exception.
 - Thirty-second tie speeches precede revoting; shrinking ties repeat. Collective lift requires a strict majority and is not held for all remaining players. It is also prohibited for a zero-round five-way tie, and for three tied at nine unless official game night three has completed and Sheriff actually checked at least twice.
@@ -231,7 +231,7 @@ There is no alternative post-departure check engine. Accepted historical checks/
 ### 11.1 Mafia shots
 
 - The app lists each active Mafia-aligned shooter: both Mafia roles and Don while active.
-- Use seat controls, the sidebar shooter strip or card focus according to the host’s layout preference. Observation and evaluation share a sidebar icon row, with evaluation on the right. Only the strip adds a reset for provisional assignments.
+- All Table shooting layouts keep the sidebar shooter strip above the same reset, observation and evaluation buttons. In Original and Shooter strip, choose All or one shooter before tapping a card. Original also has per-seat controls. In Card focus, select a target to enable the matching strip controls. Reset clears provisional assignments and exits observation mode without erasing recorded shots.
 - Each active shooter may have at most one recorded target when the host resolves the shots.
 - If all active shooters selected the same active target, the target is eliminated; the same
   selection against an inactive seated player has no effect.

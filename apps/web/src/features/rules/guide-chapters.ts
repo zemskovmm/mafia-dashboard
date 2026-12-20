@@ -164,7 +164,7 @@ export const guideChapters = [
         ],
         [
           "Finish deliberately",
-          "The host explicitly finishes a complete or mathematically decided ballot. A mere lead is not enough. Highest counts determine elimination or a tie.",
+          "The host explicitly finishes after every eligible vote is assigned. Highest counts determine elimination or a tie.",
         ],
       ],
       margin:
@@ -188,7 +188,7 @@ export const guideChapters = [
         ],
         [
           "Завершает ведущий",
-          "Завершить можно полный или математически решённый подсчёт. Простого лидерства мало. Максимум голосов ведёт к уходу или перестрелке.",
+          "Ведущий завершает голосование, когда распределены все голоса. Максимум голосов ведёт к уходу или перестрелке.",
         ],
       ],
       margin:

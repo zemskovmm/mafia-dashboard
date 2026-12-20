@@ -91,7 +91,7 @@ test("the live ballot verifier expects one action, including decisive partials a
   for (let seat = 1; seat <= 5; seat++) record(seat, 4);
   assert.equal(expectedBallotAction(game), "Next candidate", "a tie remains possible");
   record(6, 4);
-  assert.equal(expectedBallotAction(game), "Finish voting");
+  assert.equal(expectedBallotAction(game), "Next candidate");
   record(6, null);
   assert.equal(expectedBallotAction(game), "Next candidate");
   game = domain.applyGameEvent(game, {
@@ -103,8 +103,8 @@ test("the live ballot verifier expects one action, including decisive partials a
   record(10, null);
   assert.equal(
     expectedBallotAction(game),
-    null,
-    "no next or disabled Finish on the last candidate",
+    "Finish voting",
+    "the final candidate keeps the disabled action during corrections",
   );
 });
 

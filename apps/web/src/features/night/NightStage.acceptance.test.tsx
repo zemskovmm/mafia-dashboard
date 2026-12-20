@@ -235,52 +235,59 @@ describe("App physical-count acceptance and recovery", () => {
     expect(await openLayout()).toHaveValue("strip");
   });
 
-  it("resets only the strip draft and preserves repeated shots for evaluation and replay", async () => {
-    const user = userEvent.setup();
-    seed(initialNight());
-    window.localStorage.setItem("mafia-dashboard.shooting-layout.v1", "strip");
-    renderWorkspace();
-    const button = (name: string) => screen.getByRole("button", { name });
-    const target = () => document.querySelector('.seat-anchor[data-seat="3"] .player-seat')!;
-    await screen.findByRole("button", { name: "Assign all Mafia shots to Player 3" });
-    const reset = screen.queryByRole("button", { name: "Reset shot assignments" });
-    expect(reset).toBeDisabled();
-    const mode = button("Observed multiple shooting");
-    const evaluate = button("Evaluate Mafia shots");
-    const strip = screen.getByRole("group", { name: "Shooter strip" });
-    const row = document.querySelector(".live-side-panel .phase-action-row");
-    expect(strip.closest(".live-side-panel")).not.toBeNull();
-    expect(strip.nextElementSibling).toBe(row);
-    expect(document.querySelector(".round-table .shooter-strip")).toBeNull();
-    const actions = sidebarActions();
-    expect(actions).toHaveLength(3);
-    expect(actions[0]).toBe(reset);
-    expect(actions[1]).toBe(mode);
-    expect(actions[2]).toBe(evaluate);
-    await user.click(target());
-    expect(game().shotAssignments).toEqual({ 8: 3, 9: 3, 10: 3 });
-    await user.click(button("Select shooter #8"));
-    await user.click(button("Assign shooter 8 to target Player 4"));
-    expect(game().shotAssignments).toEqual({ 8: 4, 9: 3, 10: 3 });
-    await user.click(mode);
-    await user.click(target());
-    await user.click(target());
-    expect(game().shotObservations).toHaveLength(2);
-    const before = current();
-    await user.click(button("Reset shot assignments"));
-    expect(game().shotAssignments).toEqual({});
-    expect(current().events).toEqual(before.events);
-    expect(game().shotObservations).toEqual((before.game as GameState).shotObservations);
-    expect(target()).toHaveTextContent("+2");
-    expect(mode).toHaveAttribute("aria-pressed", "false");
-    expect(button("Select all shooters")).toHaveAttribute("aria-pressed", "true");
-    await user.click(target());
-    await user.click(evaluate);
-    expect(game().nightResult).toEqual({ kind: "miss" });
-    expect(hashGameState(replayGameLog(current().initialGame!, current().events).game)).toBe(
-      hashGameState(game()),
-    );
-  });
+  it.each(["original", "strip"])(
+    "resets only the %s draft and preserves repeated shots for evaluation and replay",
+    async (layout) => {
+      const user = userEvent.setup();
+      seed(initialNight());
+      window.localStorage.setItem("mafia-dashboard.shooting-layout.v1", layout);
+      renderWorkspace();
+      const button = (name: string) => screen.getByRole("button", { name });
+      const target = () => document.querySelector('.seat-anchor[data-seat="3"] .player-seat')!;
+      await screen.findByRole("button", { name: "Assign all Mafia shots to Player 3" });
+      const reset = screen.queryByRole("button", { name: "Reset shot assignments" });
+      expect(reset).toBeDisabled();
+      const mode = button("Observed multiple shooting");
+      const evaluate = button("Evaluate Mafia shots");
+      const strip = screen.getByRole("group", { name: "Shooter strip" });
+      const row = document.querySelector(".live-side-panel .phase-action-row");
+      expect(strip.closest(".live-side-panel")).not.toBeNull();
+      expect(strip.nextElementSibling).toBe(row);
+      expect(document.querySelector(".round-table .shooter-strip")).toBeNull();
+      const actions = sidebarActions();
+      expect(actions).toHaveLength(3);
+      expect(actions[0]).toBe(reset);
+      expect(actions[1]).toBe(mode);
+      expect(actions[2]).toBe(evaluate);
+      await user.click(target());
+      expect(game().shotAssignments).toEqual({ 8: 3, 9: 3, 10: 3 });
+      await user.click(button("Select shooter #8"));
+      await user.click(document.querySelector('.seat-anchor[data-seat="4"] .player-seat')!);
+      expect(game().shotAssignments).toEqual({ 8: 4, 9: 3, 10: 3 });
+      await user.click(mode);
+      await user.click(target());
+      await user.click(target());
+      expect(game().shotObservations).toHaveLength(2);
+      const before = current();
+      await user.click(button("Reset shot assignments"));
+      expect(game().shotAssignments).toEqual({});
+      expect(current().events).toEqual(before.events);
+      expect(game().shotObservations).toEqual((before.game as GameState).shotObservations);
+      const feedback =
+        layout === "strip"
+          ? target()
+          : document.querySelector('.seat-anchor[data-seat="3"] .seat-actions');
+      expect(feedback).toHaveTextContent("+2");
+      expect(mode).toHaveAttribute("aria-pressed", "false");
+      expect(button("Select all shooters")).toHaveAttribute("aria-pressed", "true");
+      await user.click(target());
+      await user.click(evaluate);
+      expect(game().nightResult).toEqual({ kind: "miss" });
+      expect(hashGameState(replayGameLog(current().initialGame!, current().events).game)).toBe(
+        hashGameState(game()),
+      );
+    },
+  );
 
   it("opens one card's choices without assigning a shot and keeps the count across layouts", async () => {
     const user = userEvent.setup();
@@ -290,7 +297,9 @@ describe("App physical-count acceptance and recovery", () => {
     const button = (name: string) => screen.getByRole("button", { name });
     const card = (seat: number) => button(`Choose shooters for Player ${seat}`);
     await screen.findByRole("button", { name: "Observed multiple shooting" });
-    expect(sidebarActions()).toHaveLength(2);
+    expect(sidebarActions()).toHaveLength(3);
+    const strip = within(screen.getByRole("group", { name: "Shooter strip" }));
+    expect(strip.getByRole("button", { name: "Select all shooters" })).toBeDisabled();
     expect(document.querySelectorAll(".shooter-button")).toHaveLength(0);
     await user.click(card(2));
     expect(game().shotAssignments).toEqual({});
@@ -298,14 +307,22 @@ describe("App physical-count acceptance and recovery", () => {
     expect(table.querySelectorAll(".focus-choices .shooter-button")).toHaveLength(3);
     expect(table.getAttribute("style")).toContain("--focus-angle");
     expect(document.querySelector(".live-side-panel .focus-choices")).toBeNull();
-    await user.click(button("Assign all Mafia shots to Player 2"));
+    await user.click(strip.getByRole("button", { name: "Assign all Mafia shots to Player 2" }));
     await user.click(card(2));
     expect(document.querySelectorAll(".shooter-button")).toHaveLength(0);
     await user.click(card(4));
-    await user.click(button("Assign shooter 9 to target Player 4"));
+    await user.click(
+      within(screen.getByRole("group", { name: "Choose shooters for Player 4" })).getByRole(
+        "button",
+        { name: "Assign shooter 9 to target Player 4" },
+      ),
+    );
+    expect(
+      strip.getByRole("button", { name: "Remove shooter 9 from target Player 4" }),
+    ).toHaveAttribute("aria-pressed", "true");
     expect(game().shotAssignments).toEqual({ 8: 2, 9: 4, 10: 2 });
     await user.click(button("Observed multiple shooting"));
-    await user.click(button("Record observed shot by #9 at Player 4"));
+    await user.click(strip.getByRole("button", { name: "Record observed shot by #9 at Player 4" }));
     expect(card(4)).toHaveAccessibleDescription(/Extra shots by #9: 1/);
     const saved = current();
     expect(card(4)).toHaveAttribute("aria-pressed", "true");
@@ -314,9 +331,12 @@ describe("App physical-count acceptance and recovery", () => {
     expect(document.querySelector(".focus-choices")).toBeNull();
     await user.click(card(3));
     await user.click(card(6));
-    expect(button("Record observed shots by all Mafia at Player 6")).toBeVisible();
+    expect(
+      strip.getByRole("button", { name: "Record observed shots by all Mafia at Player 6" }),
+    ).toBeEnabled();
     await user.click(table);
     expect(document.querySelector(".focus-choices")).toBeNull();
+    expect(strip.getByRole("button", { name: "Select all shooters" })).toBeDisabled();
     expect(current()).toEqual(saved);
     await user.click(button("Open Manage menu"));
     await user.click(button("Preferences"));
@@ -361,7 +381,7 @@ describe("App physical-count acceptance and recovery", () => {
       expect(current().events).toHaveLength(1);
       const toggleLabel =
         locale === "en" ? "Observed multiple shooting" : "Зафиксирована многократная стрельба";
-      expect(sidebarActions()).toHaveLength(2);
+      expect(sidebarActions()).toHaveLength(3);
       const table = document.querySelector(".round-table")!;
       expect(table.querySelectorAll(".seat-actions .shooter-button")).toHaveLength(30);
       expect(table.querySelector(".phase-action-row")).toBeNull();

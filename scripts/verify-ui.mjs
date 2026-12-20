@@ -1590,8 +1590,13 @@ const assertBallotFinishAvailability = async (state, label) => {
   assertCanonicalState(state);
   const action = expectedBallotAction(state.game);
   const buttons = liveAdvance.locator("button");
-  await expect(buttons, label).toHaveText(action ? [action] : []);
-  if (action) await expect(buttons, label).toBeEnabled();
+  await expect(buttons, label).toHaveText([action]);
+  const incomplete = state.game.players.some(
+    ({ status, seat }) => status === "active" && state.game.voteAssignments[seat] === undefined,
+  );
+  if (state.game.ballot.dispute || (action === "Finish voting" && incomplete))
+    await expect(buttons, label).toBeDisabled();
+  else await expect(buttons, label).toBeEnabled();
 };
 const federationApi = {
   sessions: mockSessions,
@@ -3821,7 +3826,11 @@ try {
     await page.locator(".timeline-marker").first().click();
     await page.getByRole("button", { name: "Back" }).click();
     await page.locator(".game-shell.phase-night-mafia .table-status").waitFor();
-    await checkAction("Observed multiple shooting", "Evaluate Mafia shots");
+    await checkAction(
+      "Reset shot assignments",
+      "Observed multiple shooting",
+      "Evaluate Mafia shots",
+    );
     const evaluateShots = liveAdvance.getByRole("button", { name: "Evaluate Mafia shots" });
     const assignmentSummary = await page
       .locator(".table-night-center .game-details > span")

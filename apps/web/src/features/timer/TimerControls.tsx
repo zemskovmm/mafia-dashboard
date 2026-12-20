@@ -114,6 +114,7 @@ export const TimerControls = forwardRef<TimerControlsHandle>((_, ref) => {
     setRemaining(reading.remainingSeconds);
   };
 
+  const signal = timer?.status === "running" || timer?.status === "paused" ? timer.status : null;
   return (
     <section className="timer-panel" aria-label={t("timer.controls")}>
       <div className="timer-side-presets">
@@ -141,7 +142,8 @@ export const TimerControls = forwardRef<TimerControlsHandle>((_, ref) => {
                 ? t("timer.resume")
                 : t("timer.pause")
           }
-          disabled={timer === null || timer.status === "expired"}
+          aria-description={signal ? t(`timer.${signal}`) : undefined}
+          disabled={!signal}
           onClick={(event) => {
             const now = Date.now();
             const previous = lastPointerTapRef.current;
@@ -162,7 +164,10 @@ export const TimerControls = forwardRef<TimerControlsHandle>((_, ref) => {
           }}
         >
           <ActivationGlassSweep disabled={timer === null || timer.status === "expired"} />
-          <span className="timer-label">{t("timer.label")}</span>
+          <span className="timer-label" aria-hidden="true">
+            {signal ? "\u00a0" : t("timer.label")}
+          </span>
+          {signal && <span className="timer-signal" aria-hidden="true" data-signal={signal} />}
           <strong>{remaining.toString().padStart(2, "0")}</strong>
           <span>{t("timer.seconds")}</span>
         </button>

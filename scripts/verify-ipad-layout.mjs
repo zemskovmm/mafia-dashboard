@@ -236,7 +236,7 @@ export async function verifyIpadLayout(
   for (let seat = 1; seat <= 10; seat += 1) {
     await page.locator(`.seat-anchor[data-seat="${seat}"] .player-seat`).click();
     if (seat === 5 || seat === 6 || seat === 10) {
-      await expect(action).toHaveText([seat === 5 ? "Next candidate" : "Finish voting"]);
+      await expect(action).toHaveText([seat === 10 ? "Finish voting" : "Next candidate"]);
       await expect(action).toBeEnabled();
       assert.deepEqual(await action.boundingBox(), slot, "Voting keeps a single fixed action");
     }

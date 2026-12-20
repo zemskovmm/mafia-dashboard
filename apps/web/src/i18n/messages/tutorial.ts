@@ -50,7 +50,7 @@ const en = {
     "Next candidate follows nomination order. Deliberately selecting the last candidate assigns remaining votes. Merely reading this guide never selects a candidate or refills a cleared vote.",
   finishTitle: "Finish voting explicitly",
   finishBody:
-    "Next candidate changes to Finish voting when the ballot is complete or mathematically conclusive. Press it to finish. Changing candidates alone never ends the vote.",
+    "On the last candidate, Finish voting stays in place. It becomes available once every eligible vote is assigned. Press it to finish. Changing candidates alone never ends the vote.",
   disputeTitle: "Voting is paused for external review",
   disputeBody:
     "Candidate progression and completion are suspended during a technical dispute. The judge must review the external recording and accept the final ruling through the ballot review tools. This guide cannot resolve the dispute.",
@@ -89,18 +89,18 @@ const en = {
     "Follow the visible opening prompt and choose Begin round zero when ready. The tutorial does not change seating or begin a turn.",
   shotsTitle: "Transcribe Mafia shots",
   shotsBody:
-    "Tap a target card to assign all eligible shooters, or a numbered shooter control to assign just that shooter. Retap clears that assignment; another target corrects it. All seated targets remain available. An unassigned shooter has no recorded shot.",
+    "Tap a target card to assign all eligible shooters by default. Choose a shooter in the sidebar first to assign just one, or use a numbered control at the seat. Tap again to clear or choose another target to correct. Reset clears assignments, not recorded shots.",
   stripShotsBody:
     "Choose a shooter in the sidebar strip or select All, then tap a target card. Tap again to clear or tap another card to change targets. The reset arrow clears assignments, selects All and exits observation mode. It keeps recorded shots.",
   focusShotsBody:
-    "Tap a card to reveal its shooters. Choose All or a shooter number to assign a shot. Tap the same choice to clear it. Tap the card again to close the choices without changing shots.",
+    "Tap a card to reveal its shooters. Choose All or a shooter number beside the card or in the sidebar to assign a shot. Tap the same choice to clear it. Tap the card again to close the choices without changing shots.",
   stripObservationBody:
     "Choose a shooter in the strip or select All. Each tap on a card records a physical shot for the selected shooters. A repeated shot means a miss. The reset arrow clears assignments and exits this mode, but keeps recorded shots.",
   focusObservationBody:
-    "Tap a card to reveal its shooters without recording a shot. Tap All or a shooter number to record each physical shot. A repeated shot means a miss, even at the same target.",
+    "Tap a card to reveal its shooters without recording a shot. Tap All or a shooter number beside the card or in the sidebar to record each physical shot. A repeated shot means a miss, even at the same target.",
   observationTitle: "Record physical shot observations",
   observationBody:
-    "Observation mode is active. Each tap records another physical shot: a numbered control records one shooter; a target card records all eligible shooters. A further actual shot causes a miss, even at the same target. This is not ordinary transcription correction.",
+    "Observation mode is active. Each tap records another physical shot: a numbered control records one shooter; a target card records the shooters selected in the sidebar. A further actual shot causes a miss, even at the same target. This is not ordinary transcription correction.",
   observationToggleTitle: "Observation is a separate mode",
   observationToggleBody:
     "Tap the shots passing above the target to turn observation mode on or off. This preserves assignments and records no shot by itself. Use this mode only for shots you observed. Correcting assignments does not erase observations.",
@@ -185,7 +185,7 @@ export const tutorialMessages: FeatureMessages<TutorialMessageKey> = {
       "«Следующий кандидат» следует порядку выставления. Явный выбор последнего кандидата назначает оставшиеся голоса. Чтение подсказок не выбирает кандидата и не восстанавливает снятые голоса.",
     finishTitle: "Завершите голосование явно",
     finishBody:
-      "Когда все голоса записаны или результат математически определён, вместо «Следующий кандидат» появится «Завершить голосование». Нажмите эту кнопку для завершения. Смена кандидата не завершает голосование.",
+      "На последнем кандидате кнопка «Завершить голосование» остаётся на месте. Когда все голоса распределены, нажмите её для завершения. Смена кандидата не завершает голосование.",
     disputeTitle: "Голосование приостановлено для проверки",
     disputeBody:
       "При техническом споре переход по кандидатам и завершение приостановлены. Судья просматривает внешнюю запись и принимает итоговое решение через инструменты проверки голосования. Подсказки не разрешают спор.",
@@ -224,18 +224,18 @@ export const tutorialMessages: FeatureMessages<TutorialMessageKey> = {
       "Следуйте текущей начальной инструкции и начните нулевой круг, когда готовы. Подсказки не меняют рассадку и не начинают ход.",
     shotsTitle: "Запишите выстрелы мафии",
     shotsBody:
-      "Нажмите на карточку цели, чтобы назначить всех доступных стрелков, или на номер стрелка для одного назначения. Повторное нажатие убирает назначение; другая цель исправляет его. Доступны все места. Без назначения выстрел не записан.",
+      "По умолчанию нажатие на карточку цели назначает всех доступных стрелков. Для одного стрелка выберите номер на панели или у места игрока. Повторное нажатие снимает назначение, другая цель исправляет его. Сброс снимает назначения, но сохраняет записанные выстрелы.",
     stripShotsBody:
       "На панели выберите номер стрелка или «Все» и нажмите на карточку цели. Повторное нажатие снимает назначение, другая карточка меняет цель. Стрелка сброса снимает назначения, выбирает «Все» и выключает режим наблюдения. Записанные выстрелы сохраняются.",
     focusShotsBody:
-      "Нажмите на карточку цели, чтобы увидеть стрелков. Нажмите «Все» или номер стрелка для назначения выстрела. Повторное нажатие снимает назначение. Нажмите на карточку ещё раз, чтобы скрыть кнопки без изменения выстрелов.",
+      "Нажмите на карточку цели, чтобы увидеть стрелков. Нажмите «Все» или номер стрелка у карточки или на боковой панели для назначения выстрела. Повторное нажатие снимает назначение. Нажмите на карточку ещё раз, чтобы скрыть кнопки без изменения выстрелов.",
     stripObservationBody:
       "На панели выберите номер стрелка или «Все». Каждое нажатие на карточку записывает фактический выстрел выбранных стрелков. Повторный выстрел означает промах. Стрелка сброса снимает назначения и выключает режим наблюдения, но сохраняет записанные выстрелы.",
     focusObservationBody:
-      "Нажатие на карточку открывает список стрелков и не записывает выстрел. Нажимайте «Все» или номер стрелка для записи каждого фактического выстрела. Повторный выстрел означает промах даже в ту же цель.",
+      "Нажатие на карточку открывает список стрелков и не записывает выстрел. Нажимайте «Все» или номер стрелка у карточки или на боковой панели для записи каждого фактического выстрела. Повторный выстрел означает промах даже в ту же цель.",
     observationTitle: "Запишите наблюдаемые выстрелы",
     observationBody:
-      "Режим наблюдения включён. Каждое нажатие записывает очередной физический выстрел: номер — одного стрелка, карточка цели — всех доступных. Повторный фактический выстрел означает промах даже в ту же цель. Это не обычное исправление записи.",
+      "Режим наблюдения включён. Каждое нажатие записывает очередной физический выстрел: номер — одного стрелка, карточка цели — выбранных на боковой панели стрелков. Повторный фактический выстрел означает промах даже в ту же цель. Это не обычное исправление записи.",
     observationToggleTitle: "Наблюдение — отдельный режим",
     observationToggleBody:
       "Кнопка с выстрелами над мишенью включает и выключает режим наблюдения. Само нажатие не записывает выстрел и не меняет назначения. Записывайте только фактические выстрелы. Исправление назначений не стирает наблюдения.",

@@ -105,7 +105,6 @@ export const NightStage = ({
   if (game.phase === "night-mafia") {
     const onTable = view === "table" || ledger === null;
     const layout = onTable ? shootingLayout : "original";
-    const strip = layout === "strip";
     const focus = layout === "focus";
     const evaluateLabel = t("night.evaluateShots");
     const evaluate = () => {
@@ -122,7 +121,7 @@ export const NightStage = ({
       .map((player) => player.seat)
       .sort((left, right) => left - right);
     const selectedShooter =
-      strip && shooter !== null && shooters.includes(shooter) ? shooter : null;
+      onTable && !focus && shooter !== null && shooters.includes(shooter) ? shooter : null;
     const assigned = shooters.filter((seat) => game.shotAssignments[seat] !== undefined).length;
     const resetAssignments = () => {
       setObservationNight(null);
@@ -156,13 +155,14 @@ export const NightStage = ({
       else if (source === null) onGameChange(toggleAllMafiaShotsForTarget(game, target));
       else onGameChange(toggleMafiaShot(game, source, target));
     };
+    const allAssigned = (target: TableSeatView) =>
+      shooters.every((seat) => game.shotAssignments[seat] === target.seat);
     const actionLabel = (target: TableSeatView, source: number | null) => {
       if (source === null) {
-        const allAssigned = shooters.every((seat) => game.shotAssignments[seat] === target.seat);
         return t(
           observingShots
             ? "night.observeAllShots"
-            : allAssigned
+            : allAssigned(target)
               ? "night.removeAllShots"
               : "night.assignAllShots",
           { name: target.name },
@@ -246,6 +246,15 @@ export const NightStage = ({
       ...(layout === "original" ? {} : shotFeedback(player.seat)),
     }));
     const target = focus ? seats.find(({ seat }) => seat === focusedSeat) : undefined;
+    const stripPressed = (source: number | null) => {
+      if (!focus) return selectedShooter === source;
+      if (!target) return false;
+      if (source === null) return allAssigned(target);
+      return (
+        game.shotAssignments[source] === target.seat ||
+        (observingShots && extraCount(source, target.seat) > 0)
+      );
+    };
     const count = t("night.shotsAssigned", { assigned, shooters: shooters.length });
     const chooseShooters = (seat: TableSeatView) => t("night.chooseShooters", { name: seat.name });
     return (
@@ -286,9 +295,7 @@ export const NightStage = ({
                 <button
                   type="button"
                   aria-label={actionLabel(target, null)}
-                  aria-pressed={shooters.every(
-                    (seat) => game.shotAssignments[seat] === target.seat,
-                  )}
+                  aria-pressed={allAssigned(target)}
                   onClick={() => act(target.seat, null)}
                 >
                   {t("night.all")}
@@ -300,35 +307,40 @@ export const NightStage = ({
         }
         advance={
           <>
-            {strip && (
+            {onTable && (
               <div className="shooter-strip" role="group" aria-label={t("night.layout.strip")}>
-                {[null, ...shooters].map((seat) => (
-                  <button
-                    type="button"
-                    key={seat ?? "all"}
-                    aria-label={
-                      seat === null
-                        ? t("night.selectAll")
-                        : t("night.selectShooter", { shooter: seat })
-                    }
-                    aria-pressed={selectedShooter === seat}
-                    data-assigned={seat !== null && game.shotAssignments[seat] !== undefined}
-                    onClick={() => setShooter(seat)}
-                  >
-                    {seat === null ? t("night.all") : `#${seat}`}
-                  </button>
-                ))}
+                {[null, ...shooters].map((seat) => {
+                  const label = target
+                    ? actionLabel(target, seat)
+                    : seat === null
+                      ? t("night.selectAll")
+                      : t("night.selectShooter", { shooter: seat });
+                  return (
+                    <button
+                      type="button"
+                      key={seat ?? "all"}
+                      disabled={focus && !target}
+                      title={label}
+                      aria-label={label}
+                      aria-pressed={stripPressed(seat)}
+                      data-assigned={seat !== null && game.shotAssignments[seat] !== undefined}
+                      onClick={() => (target ? act(target.seat, seat) : setShooter(seat))}
+                    >
+                      {seat === null ? t("night.all") : `#${seat}`}
+                    </button>
+                  );
+                })}
               </div>
             )}
             <div className="phase-action-row">
-              {strip && (
+              {onTable && (
                 <button
                   type="button"
                   className="reset-shot-assignments"
                   aria-label={t("night.resetAssignments")}
                   aria-description={t("night.resetHint")}
                   title={t("night.resetHint")}
-                  disabled={!assigned && !observingShots && selectedShooter === null}
+                  disabled={!assigned && !observingShots && shooter === null}
                   onClick={resetAssignments}
                 >
                   <RotateCcw aria-hidden="true" />
