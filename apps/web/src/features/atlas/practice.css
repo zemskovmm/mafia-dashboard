@@ -1,0 +1,104 @@
+dialog.practice-window {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  color: inherit;
+  background: #141311;
+}
+dialog.practice-window::backdrop {
+  background: #141311;
+}
+.app-shell.practice-shell {
+  --toolbar-count: 4;
+}
+.practice-lobby {
+  position: relative;
+  display: grid;
+  align-content: safe center;
+  box-sizing: border-box;
+  gap: clamp(12px, 2.2vh, 26px);
+  margin: var(--layout-content-top) var(--layout-left) var(--layout-bottom);
+  padding: clamp(20px, 4vw, 64px);
+  border: 1px solid #d5b57945;
+  border-radius: 20px;
+  background: radial-gradient(ellipse at 100% 0, #9d815228, transparent 70%), #131310cc;
+  line-height: 1.5;
+  overflow: auto;
+}
+.practice-lobby h1,
+.practice-lobby p {
+  margin: 0;
+  max-width: 62ch;
+}
+.practice-lobby h1 {
+  font-size: clamp(30px, 4vw, 54px);
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+}
+.practice-lobby .eyebrow {
+  color: #ebc384;
+}
+.practice-lobby small,
+.practice-choices span {
+  color: #c9c4ba;
+  line-height: 1.45;
+  font-size: 14px;
+}
+.practice-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.practice-choices button {
+  display: grid;
+  align-content: start;
+  text-align: left;
+  gap: 5px;
+  min-width: 0;
+  padding: clamp(12px, 2vh, 24px);
+  border-radius: 16px;
+  background: #ffffff09;
+  border: 1px solid #f8dfaf42;
+}
+.practice-choices svg {
+  color: #ebc384;
+  margin-bottom: 5px;
+}
+.practice-choices button:first-child {
+  background: #e7c48e;
+  color: #261b0c;
+}
+.practice-choices button:first-child :is(span, svg) {
+  color: #412f19;
+}
+.practice-choices button:hover {
+  border-color: #efcf97;
+}
+@media (min-width: 1160px) and (min-height: 720px),
+  (min-width: 900px) and (max-width: 1159px) and (orientation: landscape) {
+  .practice-lobby {
+    width: var(--main-card-width, var(--s6-main-width));
+    height: calc(100dvh - var(--layout-content-top) - var(--layout-bottom));
+  }
+}
+@media (max-height: 740px) {
+  .practice-lobby {
+    gap: 10px;
+    padding: 18px 24px;
+  }
+  .practice-choices svg {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .practice-choices {
+    grid-template-columns: 1fr;
+  }
+}

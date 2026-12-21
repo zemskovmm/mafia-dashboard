@@ -4,8 +4,11 @@ import { GlassSurface } from "../theme/GlassSurface.js";
 import { useMessages } from "../../i18n/I18nProvider.js";
 import { gameMessages } from "../../i18n/messages/game.js";
 import { GameUtilityPanels } from "./GameUtilityPanels.js";
+import { AtlasClock, type AtlasBinding } from "../atlas/clock.js";
+import { AtlasControls } from "../atlas/AtlasControls.js";
 
 interface LiveSidePanelProps {
+  readonly atlas?: AtlasBinding;
   readonly game: GameState | null;
   readonly hidden?: boolean;
   readonly phaseControlsTargetRef?: Ref<HTMLDivElement>;
@@ -14,6 +17,7 @@ interface LiveSidePanelProps {
 }
 
 export const LiveSidePanel = ({
+  atlas,
   game,
   hidden = false,
   phaseControlsTargetRef,
@@ -29,11 +33,14 @@ export const LiveSidePanel = ({
       aria-label={t("live.panel")}
       hidden={hidden}
     >
-      <GameUtilityPanels
-        game={game}
-        phaseControlsTargetRef={phaseControlsTargetRef}
-        onSelectVotingCandidate={hidden ? undefined : onSelectVotingCandidate}
-      />
+      {atlas && <AtlasControls key={atlas.owner} binding={atlas} game={game} hidden={hidden} />}
+      <AtlasClock.Provider value={atlas?.control}>
+        <GameUtilityPanels
+          game={game}
+          phaseControlsTargetRef={phaseControlsTargetRef}
+          onSelectVotingCandidate={hidden ? undefined : onSelectVotingCandidate}
+        />
+      </AtlasClock.Provider>
       {children}
     </GlassSurface>
   );

@@ -1,0 +1,32 @@
+.atlas-station {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  padding: clamp(14px, 5vh, 60px) 12px;
+  color: #f7f5ef;
+  background: radial-gradient(ellipse at 50% 0, #3a3023, #11100f 70%);
+  font: 500 16px/1.45 system-ui;
+}
+.atlas-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 32rem;
+  padding: clamp(16px, 4vw, 32px);
+  gap: 14px;
+  margin: auto;
+  border: 1px solid #ffffff25;
+  border-radius: 22px;
+  background: #211f1c;
+}
+.atlas-desk header strong {
+  font-size: 24px;
+}
+.atlas-desk output {
+  text-align: center;
+  color: #f7c874;
+  font: 600 clamp(28px, 9vw, 54px) monospace;
+  letter-spacing: 0.15em;
+}
+.atlas-desk [role="status"] {
+  color: #8cd8af;
+}

@@ -2,6 +2,10 @@
 .DS_Store
 
 # Local environment and secrets
+*.atlas
+atlas-room-*.webm
+atlas-room-*.m4a
+atlas-room-*.ogg
 .env
 .env.*
 !.env.example

@@ -25,6 +25,7 @@ import type { AppUser, GoogleAuthPort } from "./google-auth.js";
 import type { ApplicationStores } from "./storage-contracts.js";
 import { StorageAccessError } from "./azure-storage.js";
 import { createFixedWindowLimiter, hasExactOrigin, isUnsafeMethod } from "./http-security.js";
+import { atlasPairing } from "./atlas-pair.js";
 import {
   getClubStatistics,
   getPlayerStatistics,
@@ -421,6 +422,15 @@ export const buildApp = async ({
     if (user === null) throw new Error("Club authorization context lost");
     return authorized(user.id, clubId, manager, work);
   };
+
+  const pairAtlas = atlasPairing();
+  app.post("/api/atlas/pair", { bodyLimit: 24 * 1024 }, async (request, reply) => {
+    const user = await requireUser(request, reply);
+    if (!user) return;
+    const club = await selectedManagerClub(request, reply, user);
+    if (!club) return;
+    return pairAtlas(user.id, club, request.body, reply);
+  });
 
   app.get("/api/auth/session", async (request) => ({
     configured: googleAuth !== undefined,

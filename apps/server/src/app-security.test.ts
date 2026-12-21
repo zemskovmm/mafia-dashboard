@@ -83,6 +83,65 @@ const expectSecurityHeaders = (
 };
 
 describe("server HTTP security policy", () => {
+  it("pairs one Atlas controller only for the same manager and club, without game storage", async () => {
+    const club = "991563f2-4cbb-4a2d-b1ab-aef8df48b15b";
+    const other = "4be44cc1-eaa2-43fa-97dc-a256e9b8734a";
+    const user = { id: "alice", email: "a@example.test", name: "A", picture: null };
+    const app = await buildApp({
+      stores: {
+        ...stores,
+        clubs: { ...stores.clubs, getRole: async (id) => (id === "member" ? "user" : "manager") },
+      },
+      authenticateRequest: async (req) => {
+        const id = req.headers["x-test-user"];
+        return typeof id === "string" && id ? { ...user, id } : null;
+      },
+    });
+    const post = (body: object, id = user.id, target = club) =>
+      app.inject({
+        method: "POST",
+        url: "/api/atlas/pair",
+        headers: { "x-test-user": id, "x-club-id": target },
+        payload: { manager: id, ...body },
+      });
+    const sdp = "v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n";
+    const offer = { action: "offer", sdp };
+    try {
+      expect((await post(offer, "")).statusCode).toBe(401);
+      expect((await post(offer, "member")).statusCode).toBe(403);
+      expect((await post({ ...offer, manager: "bob" })).statusCode).toBe(403);
+      expect((await post({ ...offer, game: {} })).statusCode).toBe(400);
+      expect((await post({ ...offer, sdp: `${sdp}m=audio 9 RTP/AVP 0\r\n` })).statusCode).toBe(400);
+      const made = await post(offer);
+      expect(made.statusCode).toBe(200);
+      expect(made.headers["cache-control"]).toBe("no-store");
+      const { code, ticket } = made.json();
+      expect(code).toMatch(/^\d{6}$/);
+      const join = { action: "join", code };
+      const poll = { action: "poll", ticket };
+      expect((await post(join, "bob")).statusCode).toBe(404);
+      expect((await post(join, "alice", other)).statusCode).toBe(404);
+      expect((await post(poll)).json()).toEqual({ sdp: null });
+      const claimed = (await post(join)).json();
+      expect(claimed.sdp).toBe(sdp);
+      expect(claimed.ticket).not.toBe(ticket);
+      expect((await post(join)).statusCode).toBe(404);
+      const answer = { action: "answer", ticket: claimed.ticket, sdp };
+      expect((await post(answer, "bob")).statusCode).toBe(404);
+      expect((await post(answer)).statusCode).toBe(200);
+      expect((await post(answer)).statusCode).toBe(404);
+      expect((await post(poll)).json()).toEqual({ sdp });
+      expect((await post(poll)).statusCode).toBe(404);
+      const second = (await post(offer)).json();
+      const now = Date.now();
+      vi.spyOn(Date, "now").mockReturnValue(now + 121_000);
+      expect((await post({ ...join, code: second.code })).statusCode).toBe(404);
+    } finally {
+      vi.restoreAllMocks();
+      await app.close();
+    }
+  });
+
   it("ignores forwarding headers from direct peers", async () => {
     const app = await buildLimitedAuthApp();
 

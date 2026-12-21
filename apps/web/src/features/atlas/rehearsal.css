@@ -1,0 +1,239 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: radial-gradient(ellipse at 30% 0, #30281e 0, transparent 58%), #121310;
+  color: #f6f1e7;
+  font: 16px/1.5 system-ui;
+  color-scheme: dark;
+  min-height: 100vh;
+}
+button,
+select {
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+}
+button {
+  background: #ffffff09;
+  border: 1px solid #ffffff25;
+  border-radius: 12px;
+  min-height: 46px;
+  padding: 8px 15px;
+  transition: background 0.15s;
+}
+button:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+button:hover:not(:disabled),
+button[aria-pressed="true"] {
+  background: #e8c48522;
+  border-color: #e8c485;
+}
+.rehearsal {
+  margin: auto;
+  max-width: 1100px;
+  padding: 24px clamp(16px, 4vw, 48px) 42px;
+}
+.rehearsal > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.wordmark,
+.stage-kicker,
+.cue-list h2 {
+  letter-spacing: 0.13em;
+  font-weight: 650;
+  font-size: 12px;
+  text-transform: uppercase;
+}
+.wordmark b,
+.stage-kicker,
+.cue-list h2 {
+  color: #ecc888;
+}
+.wordmark b {
+  padding-inline: 8px;
+}
+.stage {
+  display: grid;
+  grid-template-columns: 1fr minmax(310px, 36%);
+  gap: 40px;
+  align-items: center;
+  padding: clamp(25px, 5vh, 55px) 0;
+}
+.stage h1 {
+  font:
+    500 clamp(38px, 4vw, 58px)/1.07 Georgia,
+    serif;
+  letter-spacing: -0.03em;
+  margin: 16px 0;
+}
+.stage p,
+footer {
+  margin: 0;
+  color: #ccc6bb;
+  text-wrap: pretty;
+  max-width: 54ch;
+}
+.stage-controls {
+  display: flex;
+  gap: 10px;
+  margin-top: 24px;
+}
+.stage-controls button {
+  min-width: 120px;
+}
+.stage-controls .primary {
+  font-weight: 650;
+  background: #edc886;
+  color: #281c13;
+  border-color: #edc886;
+}
+.stage-controls .primary:hover {
+  color: #edc886;
+}
+.stage .live-side-panel {
+  border: 1px solid #ffffff28;
+  border-radius: 22px;
+  background: #1f201c;
+  padding: 16px;
+  box-shadow: 0 12px 40px #0003;
+}
+.stage .atlas-bar {
+  padding: 0;
+  margin-bottom: 12px;
+}
+.stage .atlas-bar button:first-child {
+  color: #edc886;
+  font-size: 17px;
+}
+.timer-panel {
+  display: grid;
+  grid-template-columns: 1fr 1.65fr 1fr;
+  gap: 8px;
+}
+.timer-side-presets {
+  display: grid;
+  gap: 8px;
+}
+.timer-display {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  text-align: center;
+  justify-items: center;
+  gap: 0;
+  line-height: 1.1;
+}
+.timer-display:disabled {
+  opacity: 0.85;
+}
+.timer-display strong {
+  font:
+    600 36px/1.2 ui-monospace,
+    monospace;
+}
+.timer-display > span {
+  font-size: 12px;
+}
+.timer-display.is-warning strong {
+  color: #ff9979;
+}
+.nomination-panel {
+  font-size: 14px;
+}
+.nomination-panel ol {
+  padding: 0;
+  margin: 0;
+}
+.nomination-panel li {
+  display: flex;
+  position: relative;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+}
+.nomination-panel li[aria-current] {
+  background: #e8c48522;
+  color: #e8c485;
+  border-radius: 8px;
+}
+.nomination-copy {
+  display: grid;
+}
+.nomination-copy > span {
+  font-size: 12px;
+}
+.nomination-total {
+  font-weight: bold;
+  font-size: 20px;
+}
+.cue-list section {
+  display: grid;
+  grid-template-columns: 165px 1fr;
+  gap: 10px;
+  align-items: start;
+  border-top: 1px solid #ffffff20;
+  padding: 14px 0;
+}
+.cue-list h2 {
+  margin: 14px 0;
+}
+.cue-list section > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cue-list button {
+  font-size: 14px;
+}
+.cue-list button[aria-pressed="true"] {
+  color: #ffdc9b;
+}
+footer {
+  margin-top: 22px;
+  font-size: 13px;
+  max-width: 95ch;
+}
+@media (max-width: 760px) {
+  .stage {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+  .cue-list section {
+    grid-template-columns: 1fr;
+  }
+  .cue-list h2 {
+    margin: 4px 0;
+  }
+  .stage h1 {
+    font-size: 36px;
+  }
+  .stage p {
+    font-size: 14px;
+  }
+  .rehearsal > header button {
+    font-size: 13px;
+  }
+  .wordmark {
+    font-size: 11px;
+  }
+  .wordmark b {
+    padding: 2px;
+  }
+  .rehearsal {
+    padding-top: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+}

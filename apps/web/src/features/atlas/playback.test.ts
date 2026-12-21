@@ -1,0 +1,105 @@
+import { it, expect, vi } from "vitest";
+import { AtlasAudio, readVoice } from "./playback.js";
+
+it("prevents a stopped decode from starting and stops all scheduled sources on mute", async () => {
+  let finish!: (value: AudioBuffer) => void;
+  const delayed = new Promise<AudioBuffer>((resolve) => {
+    finish = resolve;
+  });
+  const source = () => ({ start: vi.fn(), stop: vi.fn(), connect: vi.fn(), disconnect: vi.fn() });
+  const a = source(),
+    b = source();
+  const context = {
+    resume: vi.fn().mockResolvedValue(undefined),
+    currentTime: 3,
+    state: "running",
+    decodeAudioData: vi.fn().mockReturnValueOnce(delayed).mockResolvedValue({ duration: 2 }),
+    createBufferSource: vi.fn().mockReturnValueOnce(a).mockReturnValueOnce(b),
+  };
+  const audio = new AtlasAudio(() => context as unknown as AudioContext);
+  const clips = new Map([
+    ["stop", "QUJD"],
+    ["minute", "REVG"],
+  ]);
+  const first = audio.play(clips, ["stop"]);
+  await vi.waitFor(() => expect(context.decodeAudioData).toHaveBeenCalled());
+  audio.cancel();
+  finish({ duration: 2 } as AudioBuffer);
+  await first;
+  expect(a.start).not.toHaveBeenCalled();
+  await audio.play(clips, ["stop", "minute"]);
+  expect(a.start).toHaveBeenCalledOnce();
+  expect(b.start).toHaveBeenCalledOnce();
+  audio.cancel();
+  expect(a.stop).toHaveBeenCalled();
+  expect(b.stop).toHaveBeenCalled();
+  await expect(audio.play(clips, ["unknown"])).rejects.toThrow();
+});
+it("disconnects every scheduled cue on output interruption even if stop fails", async () => {
+  const disconnect = vi.fn();
+  const context = {
+    state: "running",
+    currentTime: 1,
+    resume: vi.fn().mockResolvedValue(undefined),
+    decodeAudioData: vi.fn().mockResolvedValue({ duration: 1 }),
+    createBufferSource: () => ({
+      connect: vi.fn(),
+      start: vi.fn(),
+      stop: () => {
+        throw Error("already ended");
+      },
+      disconnect,
+    }),
+    onstatechange: null as null | (() => void),
+    close: vi.fn().mockResolvedValue(undefined),
+  };
+  const audio = new AtlasAudio(() => context as unknown as AudioContext);
+  await audio.play(new Map([["call", "QUJD"]]), ["call", "call"]);
+  context.state = "interrupted";
+  context.onstatechange?.();
+  expect(disconnect).toHaveBeenCalledTimes(2);
+});
+it("keeps manual controls working if a disconnected device rejects cleanup", async () => {
+  const context = {
+    state: "running",
+    resume: vi.fn().mockResolvedValue(null),
+    decodeAudioData: vi.fn().mockResolvedValue({ duration: 1 }),
+    createBufferSource: () => ({
+      connect: vi.fn(),
+      start: vi.fn(),
+      stop: vi.fn(),
+      disconnect() {
+        throw Error("device lost");
+      },
+    }),
+  };
+  const audio = new AtlasAudio(() => context as unknown as AudioContext);
+  await audio.play(new Map([["call", "QUJD"]]), ["call"]);
+  expect(() => audio.cancel()).not.toThrow();
+});
+it("bounds a stalled resume and lets the host retry with fresh audio", async () => {
+  vi.useFakeTimers();
+  try {
+    const stalled = { resume: () => new Promise(() => {}), close: vi.fn().mockResolvedValue(null) };
+    const fresh = { state: "running", resume: vi.fn().mockResolvedValue(undefined) };
+    const audio = new AtlasAudio(vi.fn().mockReturnValueOnce(stalled).mockReturnValue(fresh));
+    const error = vi.fn();
+    const attempt = audio.unlock().catch(error);
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(error).toHaveBeenCalledOnce();
+    await attempt;
+    expect(await audio.unlock()).toBe(fresh);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+it("rejects remote sources and incomplete packs before changing the selected voice", async () => {
+  const raw = {
+    version: 1,
+    tone: "calm",
+    language: "ru",
+    clips: { stop: "https://example.invalid/audio" },
+    names: [],
+  };
+  expect(() => readVoice(JSON.stringify(raw))).toThrow();
+});

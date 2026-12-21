@@ -31,7 +31,11 @@ test("web production chunks stay below Vite's default 500 kB warning threshold",
     }
   };
   chunks.filter((chunk) => chunk.isEntry).forEach(visit);
-  for (const pattern of [/\/RulesBookContent\.tsx$/, /\/node_modules\/vgpu\//]) {
+  for (const pattern of [
+    /\/RulesBookContent\.tsx$/,
+    /\/node_modules\/vgpu\//,
+    /\/TableRehearsal\.tsx$/,
+  ]) {
     const owners = chunks.filter((chunk) =>
       Object.keys(chunk.modules).some((id) => pattern.test(id)),
     );
@@ -39,6 +43,12 @@ test("web production chunks stay below Vite's default 500 kB warning threshold",
     assert.ok(
       owners.every((chunk) => !eager.has(chunk)),
       `${pattern} must stay lazy-loaded`,
+    );
+  }
+  for (const chunk of chunks) {
+    assert.ok(
+      !Object.keys(chunk.modules).some((id) => /\/atlas\/(table-entry|rehearsal)\.tsx$/.test(id)),
+      "standalone Atlas entry points must stay out of the dashboard",
     );
   }
 });

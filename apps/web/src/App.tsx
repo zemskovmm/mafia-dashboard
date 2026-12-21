@@ -151,6 +151,7 @@ import {
 
 import { isCriticalState } from "./features/game/critical-state.js";
 import { LiveSidePanel } from "./features/game/LiveSidePanel.js";
+import type { AtlasHandle } from "./features/atlas/clock.js";
 import { getActiveBranch, getUndoableEvents, replayToEvent } from "./features/game/game-history.js";
 import { RulesBookHost } from "./features/rules/RulesBookHost.js";
 import { AccountPlaylistPicker } from "./features/music/AccountPlaylistPicker.js";
@@ -503,6 +504,7 @@ const ClubWorkspaceContent = ({
   const timelineI18n = useMessages(timelineConsoleMessages);
   const fancyEnabled = useFancyFeatures();
   const isManager = club.role === "manager";
+  const atlasRef = useRef<AtlasHandle>(null);
   const sessionSyncRef = useRef<GameSessionOutbox | null>(null);
   if (sessionSyncRef.current === null) {
     sessionSyncRef.current = new GameSessionOutbox({
@@ -1174,6 +1176,7 @@ const ClubWorkspaceContent = ({
       if (before.phase !== "night-mafia" && created.after.phase === "night-mafia")
         setMafiaNightEntryId(created.entry.id);
       setGame(displayedAfter);
+      atlasRef.current?.transition(before, created.after);
       if (created.after.phase !== "finished") {
         setFinalResults(null);
         setFinishGameState("ready");
@@ -2854,6 +2857,7 @@ const ClubWorkspaceContent = ({
               setFinalResults(null);
               if (musicState === "playing") musicRef.current?.playFirstRegularTrack();
               setGame(next);
+              atlasRef.current?.transition(null, next);
             }}
           />
         </>
@@ -2911,6 +2915,22 @@ const ClubWorkspaceContent = ({
       )}
 
       <LiveSidePanel
+        atlas={
+          isManager && userId
+            ? {
+                owner: JSON.stringify([club.id, userId]),
+                peer: { club: club.id, manager: userId },
+                control: atlasRef,
+                loadPractice:
+                  game === null && setupStep === "players" && !availabilityScreenOpen
+                    ? async () =>
+                        (await import("./features/atlas/TableRehearsal.js")).DashboardPractice
+                    : undefined,
+                live: view === "game" && previewGame === null && finishGameState !== "blocked",
+                reset: renderedGameScreenMutationGeneration,
+              }
+            : undefined
+        }
         game={view === "game" ? (previewGame ?? game) : null}
         hidden={view !== "game"}
         phaseControlsTargetRef={setPhaseControlsTarget}

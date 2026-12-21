@@ -117,7 +117,9 @@ describe("independent typed storage backup (real Azurite)", () => {
     });
     const restored = target();
     await restoreStorageBackup(restored, directory);
-    expect(await restored.blobs.getBlockBlobClient(name).downloadToBuffer()).toEqual(bytes);
+    // Deep traversal of millions of indices can outlast the emulator's idle socket.
+    const downloaded = await restored.blobs.getBlockBlobClient(name).downloadToBuffer();
+    expect(downloaded.equals(bytes)).toBe(true);
     expect((await rows(restored)).filter((row) => row.rowKey?.startsWith("many:"))).toHaveLength(
       110,
     );

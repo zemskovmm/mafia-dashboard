@@ -51,6 +51,7 @@ import {
 import { createFederationSampleGameHistory } from "./features/timeline/sample-game-data.js";
 import { ApiError, type Club, type PlayerProfile, type RemoteGameSession } from "./api/client.js";
 import { App as WelcomeApp, ClubWorkspace } from "./App.js";
+import * as atlasPlayback from "./features/atlas/playback.js";
 import { DEFAULT_FANCY_STUFF_SETTINGS } from "./features/effects/fancy-stuff-preferences.js";
 import { cardSuit, CARD_SUIT_SYMBOLS } from "./features/table/card-suit.js";
 import type * as FancyAssets from "./features/effects/fancy-assets.js";
@@ -5429,6 +5430,116 @@ describe("developer menu", () => {
     expect(player).toHaveAttribute("data-playlist-id", "PL-base");
     expect(screen.getByTestId("youtube-player")).toBe(player);
     expect(musicPlayerHarness).toMatchObject({ mounts: 1, unmounts: 0 });
+  });
+
+  it("rehearses a tie inside Atlas without replacing setup or saving a club game", async () => {
+    const actual = await vi.importActual<typeof gameScreenModule>("./features/game/GameScreen.js");
+    vi.spyOn(gameScreenModule, "GameScreen").mockImplementation(actual.GameScreen);
+    const play = vi.spyOn(atlasPlayback.AtlasAudio.prototype, "play").mockResolvedValue();
+    vi.spyOn(atlasPlayback.AtlasAudio.prototype, "unlock").mockResolvedValue({} as AudioContext);
+    vi.spyOn(atlasPlayback, "readVoice").mockReturnValue({
+      language: "ru",
+      tone: "calm",
+      names: [],
+      clips: new Map(),
+    });
+    render(
+      <ClubWorkspace
+        club={testClub}
+        userId="local-atlas-host"
+        fancyStuff={DEFAULT_FANCY_STUFF_SETTINGS}
+        onFancyStuffChange={() => undefined}
+        onExit={() => undefined}
+        onEditClub={() => undefined}
+        onDeleteClub={() => Promise.resolve()}
+      />,
+    );
+    const tap = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    const setup = await screen.findByRole("button", { name: "Start test game" });
+    tap("Start 60 second timer");
+    tap("Pause timer");
+    const clock = screen.getByRole("button", { name: "Resume timer" });
+    tap("Atlas");
+    fireEvent.click(screen.getByLabelText("Everyone has agreed to recording"));
+    tap("Practice table");
+    const table = within(await screen.findByRole("dialog", { name: "Practice table" }));
+    fireEvent.click(table.getByRole("button", { name: "Atlas" }));
+    expect(screen.queryByLabelText("Everyone has agreed to recording")).toBeNull();
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("Import voice packs"), {
+        target: { files: [{ size: 2, text: async () => "{}" }] },
+      });
+    });
+    fireEvent.click(screen.getByLabelText("Night"));
+    await act(async () => tap("Enable Atlas"));
+    tap("Tie · 5:5");
+    expect(play).not.toHaveBeenCalled();
+    tap("Finish voting");
+    expect(play).toHaveBeenCalledWith(expect.any(Map), ["tie", "player7", "short"]);
+    tap("Undo practice action");
+    tap("Practice scenarios");
+    tap("Return to setup");
+    expect(screen.queryByRole("dialog", { name: "Practice table" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Start test game" })).toBe(setup);
+    expect(screen.getByRole("button", { name: "Resume timer" })).toBe(clock);
+    expect(screen.getByLabelText("Voice")).toHaveValue("ru-calm");
+    expect(screen.getByLabelText("Night")).not.toBeChecked();
+    expect(screen.getByLabelText("Everyone has agreed to recording")).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Enable Atlas" })).toBeEnabled();
+    expect(play).toHaveBeenCalledOnce();
+    expect(api.createGameSession).not.toHaveBeenCalled();
+    expect(api.saveGameSession).not.toHaveBeenCalled();
+  });
+
+  it("speaks an accepted host selection but not a restored checkpoint, preview or undo", async () => {
+    const user = userEvent.setup();
+    const play = vi.spyOn(atlasPlayback.AtlasAudio.prototype, "play").mockResolvedValue();
+    vi.spyOn(atlasPlayback.AtlasAudio.prototype, "unlock").mockResolvedValue({} as AudioContext);
+    vi.spyOn(atlasPlayback, "readVoice").mockReturnValue({
+      language: "ru",
+      tone: "calm",
+      names: [],
+      clips: new Map(),
+    });
+    restoreFederationCheckpoint(
+      startVoting({
+        ...assignedGame,
+        nominations: [
+          { candidateSeat: 2, nominatorSeat: 1, order: 1 },
+          { candidateSeat: 3, nominatorSeat: 2, order: 2 },
+        ],
+      }),
+    );
+    render(
+      <ClubWorkspace
+        club={testClub}
+        userId="local-atlas-host"
+        fancyStuff={DEFAULT_FANCY_STUFF_SETTINGS}
+        onFancyStuffChange={() => undefined}
+        onExit={() => undefined}
+        onEditClub={() => undefined}
+        onDeleteClub={() => Promise.resolve()}
+      />,
+    );
+    const click = async (name: string) => user.click(screen.getByRole("button", { name }));
+    await click("Atlas");
+    expect(screen.queryByRole("button", { name: "Practice table" })).toBeNull();
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("Import voice packs"), {
+        target: { files: [{ size: 2, text: async () => "{}" }] },
+      });
+    });
+    await click("Enable Atlas");
+    expect(play).not.toHaveBeenCalled();
+    const order = screen.getByRole("region", { name: "Voting order" });
+    await user.click(within(order).getByRole("button", { name: /#3/i }));
+    expect(play).toHaveBeenCalledWith(expect.any(Map), ["vote3"]);
+    await click("Record meaningful checkpoint");
+    await click("Open game log");
+    await click("Preview state after log #1");
+    await click("Exit preview");
+    await click("Undo last action");
+    expect(play).toHaveBeenCalledOnce();
   });
 
   it("owns voting-order selection in the live draft and never edits a preview", async () => {

@@ -1,0 +1,472 @@
+import {
+  type ComponentType,
+  useCallback,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { countVotes, type GameState } from "@mafia/game-domain";
+import { Hand, VolumeX } from "lucide-react";
+import { useMessages } from "../../i18n/I18nProvider.js";
+import { FederationJudgeDialog } from "../game/FederationJudgeDialog.js";
+import { usePlayerDisplayName } from "../players/player-display.js";
+import { calls, groups, speechKey } from "./calls.js";
+import { AtlasAudio, readVoice, type Voice } from "./playback.js";
+import type { AtlasBinding, AtlasHandle, PracticeSession, VoiceSettings } from "./clock.js";
+import { messages } from "./messages.js";
+import { useRoom } from "./useRoom.js";
+import { useController } from "./useController.js";
+import "./atlas.css";
+
+const voiceId = (voice: Voice) => `${voice.language}-${voice.tone}`;
+export function AtlasControls({
+  binding,
+  game,
+  hidden,
+}: {
+  binding: AtlasBinding;
+  game: GameState | null;
+  hidden: boolean;
+}) {
+  const { t } = useMessages(messages);
+  const display = usePlayerDisplayName();
+  const [open, setOpen] = useState(false);
+  const [enabled, setEnabled] = useState(false);
+  const [audio] = useState(() => new AtlasAudio());
+  const [local, setLocal] = useState<VoiceSettings>(() => ({
+    voices: new Map(binding.initialVoices?.map((v) => [voiceId(v), v])),
+    choice: binding.initialVoices?.[0] ? voiceId(binding.initialVoices[0]) : "",
+    flags: new Set(groups),
+  }));
+  const { voices, choice, flags } = binding.practice?.settings ?? local;
+  const update = binding.practice?.update ?? setLocal;
+  const [Practice, setPractice] = useState<ComponentType<PracticeSession> | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState<"loadError" | "soundError" | "practiceError" | null>(null);
+  const [loading, setLoading] = useState(false);
+  const voice = voices.get(choice);
+  const armed = useRef<{ turn: string; warned: boolean } | null>(null);
+  const epoch = useRef(0);
+  const importing = useRef(0);
+  const live = binding.live && !hidden;
+  const resetOutput = useCallback(() => {
+    epoch.current++;
+    armed.current = null;
+    audio.cancel();
+    setEnabled(false);
+    setError(null);
+  }, [audio]);
+  const mac = useController(binding.peer, hidden, live, resetOutput);
+  const room = useRoom(
+    binding.owner,
+    open && !binding.practice && !opening && !mac.busy,
+    hidden,
+    live,
+  );
+  const ready = mac.busy ? mac.paired && !mac.soundLost : !!voice;
+  const recording = mac.busy ? mac.active : room.active;
+  const setup =
+    live && !game && !!binding.loadPractice && !!globalThis.HTMLDialogElement?.prototype.showModal;
+  const canPractice = setup && !room.active && !loading && !mac.busy;
+  const cancelMac = mac.cancel;
+  const silenceOutput = useCallback(() => {
+    audio.cancel();
+    cancelMac();
+  }, [audio, cancelMac]);
+  const cancel = useCallback(() => {
+    epoch.current++;
+    armed.current = null;
+    silenceOutput();
+  }, [silenceOutput]);
+  const mute = useCallback(() => {
+    cancel();
+    setEnabled(false);
+  }, [cancel]);
+  const failure = useCallback(() => {
+    mute();
+    setError("soundError");
+  }, [mute]);
+  useLayoutEffect(() => {
+    audio.onInterruption = enabled && !mac.busy ? failure : undefined;
+    return () => {
+      audio.onInterruption = undefined;
+    };
+  }, [audio, enabled, failure, mac.busy]);
+  useLayoutEffect(() => {
+    cancel();
+    if (hidden) setOpen(false);
+  }, [cancel, hidden, live, binding.reset]);
+  useLayoutEffect(() => {
+    setPractice(null);
+    setOpening(false);
+    return () => {
+      epoch.current++;
+    };
+  }, [setup, binding.reset]);
+  useLayoutEffect(
+    () => () => {
+      importing.current++;
+    },
+    [],
+  );
+  useEffect(() => {
+    const silence = () => {
+      if (document.hidden) {
+        cancel();
+        setOpening(false);
+      }
+    };
+    document.addEventListener("visibilitychange", silence);
+    return () => {
+      document.removeEventListener("visibilitychange", silence);
+      cancel();
+      audio.dispose();
+    };
+  }, [audio, cancel]);
+  const load = async (files: File[]) => {
+    if (!files.length) return;
+    const ticket = ++importing.current;
+    mute();
+    setLoading(true);
+    setError(null);
+    try {
+      if (
+        files.length > 8 ||
+        files.some((file) => file.size > 32 * 1024 * 1024) ||
+        files.reduce((sum, file) => sum + file.size, 0) > 96 * 1024 * 1024
+      )
+        throw Error("Large selection");
+      const packs = await Promise.all(files.map(async (file) => readVoice(await file.text())));
+      if (ticket !== importing.current || !packs[0]) return;
+      if (new Set(packs.map(voiceId)).size !== packs.length) throw Error("Duplicate voice");
+      const first = voiceId(packs[0]);
+      update((previous) => ({
+        ...previous,
+        voices: new Map([
+          ...previous.voices,
+          ...packs.map((pack) => [voiceId(pack), pack] as const),
+        ]),
+        choice: first,
+      }));
+    } catch {
+      if (ticket === importing.current) setError("loadError");
+    } finally {
+      if (ticket === importing.current) setLoading(false);
+    }
+  };
+  const rehearse = async () => {
+    if (!canPractice || !binding.loadPractice || opening) return;
+    mute();
+    setOpening(true);
+    setError(null);
+    const ticket = epoch.current;
+    try {
+      const Table = await binding.loadPractice();
+      if (ticket !== epoch.current) return;
+      setPractice(() => Table);
+      setOpen(false);
+    } catch {
+      if (ticket === epoch.current) setError("practiceError");
+    } finally {
+      if (ticket === epoch.current) setOpening(false);
+    }
+  };
+  const enable = async () => {
+    cancel();
+    const ticket = epoch.current;
+    try {
+      if (!mac.paired) await audio.unlock();
+      if (ticket === epoch.current) {
+        setEnabled(true);
+        setError(null);
+        setOpen(false);
+      }
+    } catch {
+      if (ticket === epoch.current) failure();
+    }
+  };
+  const play = (keys: string[]) => {
+    if (!keys.length || document.hidden) return;
+    if (mac.paired) mac.play(keys);
+    else if (!mac.busy && voice) void audio.play(voice.clips, keys).catch(failure);
+  };
+  useImperativeHandle<AtlasHandle, AtlasHandle>(binding.control, () => ({
+    transition(before, after) {
+      if (!live || !enabled || !ready || document.hidden) return;
+      try {
+        const cues = calls(before, after);
+        const privateStep = before?.phase.startsWith("night-") && after.phase.startsWith("night-");
+        if (
+          (!privateStep && before?.phase !== after.phase) ||
+          speechKey(before) !== speechKey(after) ||
+          cues.length ||
+          after.ballot?.dispute
+        )
+          cancel();
+        const keys = cues.filter((cue) => flags.has(cue.group)).flatMap((cue) => cue.keys);
+        play(
+          keys.map((key) => {
+            if (mac.paired || !key.startsWith("player") || !voice?.names.length) return key;
+            const player = after.players.find((p) => p.seat === Number(key.slice(6)));
+            const index = player ? voice.names.indexOf(display(player)) : -1;
+            return index < 0 ? key : `name${index}`;
+          }),
+        );
+      } catch {
+        failure();
+      }
+    },
+    timer(event) {
+      if (!live || !enabled || !flags.has("timer") || document.hidden) return;
+      try {
+        const turn = speechKey(game);
+        if (event === "start") {
+          if (armed.current?.warned) silenceOutput();
+          armed.current = turn ? { turn, warned: false } : null;
+          return;
+        }
+        if (!armed.current || armed.current.turn !== turn) return;
+        if (event === "cancel") {
+          cancel();
+          return;
+        }
+        if (event === "pause") {
+          if (armed.current.warned) silenceOutput();
+          return;
+        }
+        if (event === "warning") {
+          if (armed.current.warned) return;
+          armed.current.warned = true;
+        } else armed.current = null;
+        play([event]);
+      } catch {
+        failure();
+      }
+    },
+  }));
+  const dismiss = () => {
+    epoch.current++;
+    silenceOutput();
+    setOpening(false);
+    setOpen(false);
+  };
+  const selected =
+    game?.phase === "voting" && !game.ballot?.dispute
+      ? game.ballot?.selectedCandidateSeat
+      : undefined;
+  const count = selected && game ? (countVotes(game)[selected] ?? 0) : undefined;
+  const alertId = useId();
+  const issue = [mac.warning, room.warning, error && t(error)].filter(Boolean).join(" ");
+  const warning = issue && (
+    <span role="alert" id={alertId}>
+      {issue}
+    </span>
+  );
+  const on = (
+    <button
+      type="button"
+      disabled={!ready || !live || loading}
+      className="atlas-enable"
+      onClick={() => void enable()}
+    >
+      {t("enable")}
+    </button>
+  );
+  const off = (
+    <button
+      type="button"
+      className="atlas-stop"
+      onClick={mute}
+      aria-label={t("mute")}
+      title={t("mute")}
+    >
+      {open ? t("mute") : <VolumeX size={21} aria-hidden />}
+    </button>
+  );
+  return (
+    <>
+      <div className="atlas-bar">
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          data-paired={mac.paired || undefined}
+          aria-describedby={issue && !open ? alertId : undefined}
+          title={issue || undefined}
+          onClick={() => setOpen(true)}
+        >
+          {t("brand")}
+          {issue && !open && <span aria-hidden>{room.warning ? t("recAlert") : "⚠"}</span>}
+        </button>
+        {!open && (
+          <>
+            {enabled ? off : (binding.initialVoices || binding.practice) && voice && live && on}
+            {recording}
+            {warning}
+          </>
+        )}
+        {live && enabled && flags.has("night") && game?.phase.startsWith("night-") && (
+          <>
+            <button
+              type="button"
+              onClick={() => play(["don"])}
+              aria-label={t("don")}
+              title={t("don")}
+            >
+              {t("donShort")}
+            </button>
+            <button
+              type="button"
+              onClick={() => play(["sheriff"])}
+              aria-label={t("sheriff")}
+              title={t("sheriff")}
+            >
+              {t("sheriffShort")}
+            </button>
+          </>
+        )}
+        {live && enabled && flags.has("voting") && count !== undefined && (
+          <>
+            <button
+              type="button"
+              onClick={() => play(["stop"])}
+              aria-label={t("stop")}
+              title={t("stop")}
+            >
+              {t("stopShort")}
+            </button>
+            <button
+              type="button"
+              onClick={() => play([`count${count}`])}
+              aria-label={t("count", { n: count })}
+              title={t("count", { n: count })}
+            >
+              <Hand size={17} aria-hidden /> {count}
+            </button>
+          </>
+        )}
+      </div>
+      {canPractice && Practice && (
+        <Practice
+          settings={local}
+          update={setLocal}
+          onExit={() => {
+            setPractice(null);
+            setOpen(true);
+          }}
+        />
+      )}
+      {opening && !hidden && (
+        <FederationJudgeDialog
+          title={t("brand")}
+          closeLabel={t("close")}
+          className="atlas-dialog"
+          onDismiss={dismiss}
+        >
+          <span role="status">{t("loadingPractice")}</span>
+        </FederationJudgeDialog>
+      )}
+      {open && !hidden && !opening && (
+        <FederationJudgeDialog
+          title={t("title")}
+          closeLabel={t("close")}
+          className="atlas-dialog"
+          onDismiss={dismiss}
+        >
+          <div className="atlas-actions">
+            {enabled ? off : on}
+            <button
+              type="button"
+              disabled={!ready || !live || loading}
+              onClick={() => play(["morning", "player1", "minute"])}
+            >
+              {t("test")}
+            </button>
+            {!enabled && ready && (
+              <button type="button" onClick={cancel}>
+                {t("silence")}
+              </button>
+            )}
+            {recording}
+          </div>
+          {warning}
+          {!room.active && !loading && (live || mac.busy) && mac.settings}
+          {canPractice && (
+            <button
+              type="button"
+              className="atlas-practice"
+              aria-haspopup="dialog"
+              aria-label={t("practice")}
+              onClick={() => void rehearse()}
+            >
+              {t("practice")}
+              <small>{t("practiceHint")}</small>
+            </button>
+          )}
+          {!mac.busy && (
+            <label className="atlas-import">
+              {t("import")}
+              <input
+                type="file"
+                multiple
+                onChange={(event) => {
+                  void load(Array.from(event.target.files ?? []));
+                  event.target.value = "";
+                }}
+              />
+            </label>
+          )}
+          {mac.busy ? null : !voices.size ? (
+            <small>{t("local")}</small>
+          ) : (
+            <label>
+              {t("voice")}
+              <select
+                disabled={loading}
+                value={choice}
+                onChange={(event) => {
+                  cancel();
+                  const choice = event.target.value;
+                  update((previous) => ({ ...previous, choice }));
+                  setError(null);
+                }}
+              >
+                {[...voices].map(([key, v]) => (
+                  <option key={key} value={key}>
+                    {t(v.language)} · {t(v.tone)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <fieldset>
+            <legend>{t("auto")}</legend>
+            <div className="atlas-groups">
+              {groups.map((group) => (
+                <label key={group}>
+                  <input
+                    type="checkbox"
+                    checked={flags.has(group)}
+                    onChange={() => {
+                      const next = new Set(flags);
+                      if (next.has(group)) next.delete(group);
+                      else next.add(group);
+                      silenceOutput();
+                      if (group === "timer") armed.current = null;
+                      update((previous) => ({ ...previous, flags: next }));
+                    }}
+                  />
+                  {t(group)}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <small>{t(binding.practice ? "practiceManual" : "manual")}</small>
+          {!binding.practice && !mac.busy && room.settings}
+        </FederationJudgeDialog>
+      )}
+    </>
+  );
+}

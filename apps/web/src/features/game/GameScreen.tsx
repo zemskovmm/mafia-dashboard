@@ -57,6 +57,7 @@ interface GameScreenProps {
   readonly playerExitSettings?: PlayerExitSettings;
   readonly playerPresentation?: PlayerActionPresentation;
   readonly gameName?: string;
+  readonly sessionLabel?: string;
   readonly hostName: string;
   readonly onGameChange: (game: GameState) => void;
   readonly onEvent: (type: string, payload: Record<string, unknown>) => void;
@@ -170,6 +171,7 @@ export const GameScreen = ({
   playerExitSettings = DEFAULT_PLAYER_EXIT_SETTINGS,
   playerPresentation,
   gameName,
+  sessionLabel,
   hostName,
   onGameChange,
   onEvent,
@@ -621,7 +623,7 @@ export const GameScreen = ({
             )}
             <div>
               <p className="eyebrow">
-                {t("game.live")} · {clubName === undefined ? "" : `${clubName} · `}
+                {sessionLabel ?? t("game.live")} · {clubName === undefined ? "" : `${clubName} · `}
                 {displayGameName}
               </p>
               <div className="game-tutorial-heading">

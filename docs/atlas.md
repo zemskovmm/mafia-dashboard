@@ -1,0 +1,62 @@
+# Atlas voice co-host
+
+Atlas is an optional manager control in the Game sidebar. It does not control Casper, take a seat, listen for commands, adjudicate votes, change game records, or train on room audio. Single-device speech needs no extra server. The dashboard still has its ordinary sign-in, persistence and connectivity requirements.
+
+## Host on iPad with sound and recording on a Mac
+
+1. Sign in to the same dashboard as the same manager on both devices. Use a private Wi-Fi network that lets devices communicate, with internet access for the dashboard. On the Mac open `/?atlas=room` at that site and choose the same club. Bookmark this page. It does not open or save a game.
+2. Select the room speaker in macOS and the conference mic as the browser input. Prefer a direct speaker connection. Atlas speech uses the Mac output; music and the regular timer chime still use the iPad. Do not rely on two AirPlay senders sharing one receiver or mirror the private host screen.
+3. On the Mac import one trusted `.atlas` file. **Remember voice on this Mac** keeps it in this browser for this manager and club. Use only a private profile: this is local browser storage, not a vault. **Forget saved voice** removes the saved copy; reload to clear the in-memory copy. Neither the iPad nor the server needs the file.
+4. Choose **Show pairing code** on the Mac. Within two minutes, open **Game → Atlas** on the iPad, enter the six digits and tap **Pair Mac**. Pairing is silent. Use **Sound check**, **Stop sound**, then **Enable Atlas**. A green underline on Atlas marks the paired output. Paired calls use seat numbers, never names. Unpair to use local practice.
+5. After everyone agrees, confirm consent on the Mac for one take. Start recording from the iPad or Mac and grant microphone access on the Mac. Check **REC** on both. Stop from either device and download on the Mac. The room mic hears any music and announcements acoustically; this is not a digital mix. Muting Atlas or losing speaker output does not stop recording. After **Restore sound** on the Mac, check audio and re-enable on the tablet.
+6. Keep both pages visible, awake and connected. Leaving Game, hiding a page, losing the connection or failing the periodic manager check ends the pairing and stops capture. Check the Mac for the take. Continue manually or pair again; missed cues are never replayed. A browser cannot confirm physical output, so rehearse the real setup before use.
+
+The dashboard exchanges short-lived WebRTC connection descriptions (including network candidates) for the same manager and club in server memory. Codes are single-use; a new request replaces an outstanding code. Pairing assumes the existing single app replica. Only a direct data channel is used, with no external STUN/TURN service or audio/video tracks. The channel carries public clip IDs, cancellation, recording commands and device status. A guest network with client isolation or restricted local discovery may prevent pairing. The dashboard rechecks manager access while paired. No voice, recording, game snapshot or role assignment is sent for pairing.
+
+## Rehearse first
+
+In **Game → player setup**, open **Atlas → Practice table** (**Учебный стол**). This manager-only option is unavailable during play, preview, voice import or a pending, active or finishing recording. Practice uses the club’s interface language. You can play silently or import a trusted local `.atlas` file in either setup or practice.
+
+The table uses the real rules, ledger, sidebar and a separate timer with ten simulated seats. Tap **Enable Atlas** before **From the beginning**, or skip to a ballot, a tie or night checks. Shortcuts open silently: choose **Tie · 5:5** and then **Finish voting** to hear the announcement. Use Undo to try a different outcome. Do not mirror the host screen to spectators: night roles and checks are visible.
+
+Tap the grid button → **Return to setup** (or the back arrow in the scenario chooser). The practice position is discarded without creating a game, history entry or statistics. Your setup and original timer stay in place. Voice packs and announcement choices remain available in memory; live speech needs a fresh **Enable Atlas**. In-app practice never records or displays room recordings. If the table cannot load, close Atlas and continue manually.
+
+The separate private HTML files still work offline: **Practice table** includes optional consent-based recording, and **Guided rehearsal** checks individual announcements and two independent endings. Neither file is required for in-app practice.
+
+## Use voice during a game
+
+1. Open **Atlas**. Select a language and delivery. If no voice is installed, import one or more local `.atlas` files. Only use trusted packs; they contain the actual sound that will play. The ordinary dashboard forgets them on reload.
+2. Use **Sound check**, then **Enable Atlas**. Choose a cue or walk the sequence. Verify all numbers, stress and pace in the destination room before a game. Start a timer yourself during a speech. Test mute during a long introduction.
+3. In the actual dashboard, enable Atlas during setup or at any live point. It speaks only new actions, never catches up from a save or replay. Turn off individual categories to handle those parts in person. Press **Mute Atlas** to cut all its speech and return to manual hosting. It leaves music, the ordinary timer chime, countdown and recording alone. Switching voice cancels pending speech; restart a running speech timer if you want its warnings in the new voice.
+4. First-night planning and greeting, morning, speakers, ballot order, nominee changes, ties, farewells, nightfall and results use the public game state. The speech timer calls ten seconds and expiry; it never advances play. **Say stop** and **Say count** speak the selected ballot's stop and displayed total without casting or accepting votes. After nightfall use **Call Don** and **Call Sheriff** in the same order and with the same pauses every night, even if a private check is skipped. Atlas never reads a private role assignment, target or check result to the room.
+
+## Before using the room system
+
+1. Use a private manager session on the host device. Select audio output, not host-screen mirroring. Check from the audience area that nobody can see the host’s cards, checks or ledger. If audio routing also exposes the host screen, disconnect it and host manually.
+2. Load one trusted `.atlas` file per language and delivery. A second tempo of the same voice replaces the first when imported separately. Test the introduction, a timer warning, a tie and a mid-sentence mute on the actual iPad and speaker. The crossed-out speaker cuts Atlas only. Timing and AirPlay buffering depend on the room setup.
+3. If the **Atlas** button shows a warning, tap it for details. **⚠ REC** means a recording problem, not an active recording. If output is interrupted, keep hosting manually. Check the route, open Atlas and use **Sound check** before enabling again. Do not advance play to retry a call. A browser cannot confirm that audio reached a physical speaker.
+4. With consent, rehearse recording for a full game’s duration and verify the download on the intended device. Check that the conference microphone is the input and speech stays intelligible over the room music. If the test fails, leave recording off. The host can run the game without either feature.
+
+## Record with consent
+
+Use a private browser profile. With everyone’s permission, choose the conference microphone as the browser input, confirm consent in Atlas and start recording. Check for the **REC** indicator. The microphone records room sound only, not a digital mix of music and announcements. No camera or transcription is enabled. Keep the device awake, the game tab open and free storage available. Switching away from Game in the dashboard or leaving the page stops capture. Muting speech does not stop capture.
+
+Press **Stop recording** and download the file in Atlas before leaving. Verify the file plays. The browser chooses the audio format (typically WebM or MP4 audio). Each nonempty chunk is also saved locally in IndexedDB as the browser supplies it, requesting two-second intervals. After an interruption reopen Atlas in the same browser, origin and host/club context. The standalone rehearsal uses a separate local owner. A partial recording may lack its last chunk or a playable container ending; recovery is best effort. A storage warning means export before closing the tab. Browser storage is not encrypted by Atlas or a permanent archive. Clearing site data, private browsing or eviction can lose copies. Use the same private device only with trusted users. No recording is uploaded or used for training by this feature.
+
+Closing Atlas while microphone permission is pending cancels the request. Closing settings after recording starts leaves it running. If the browser reports an already muted or unavailable microphone, Atlas does not start recording. Check the input and confirm consent again. If the microphone cuts out during capture, check the partial download. Download every take marked **Backup incomplete** (**Сбой сохранения**) before leaving or reloading, even if it is also marked **Partial** (**Фрагмент**). The copy in this tab may be the only one. Recovery lists only valid takes under the same manager and club; this filtering is not a security boundary against another user of the same browser profile.
+
+## Local preparation on Apple silicon
+
+Keep the model, recordings, `voice.json`, exported files and personal rehearsal HTML in a private folder **outside** Git and web roots. With a local MLX Audio environment, NumPy, SciPy and a local Qwen3-TTS 12Hz 1.7B Base model, run `<python> -IB scripts/atlas/voice.py /private/path/voice.json` from the repository. Use `--language ru --tone calm` to narrow the render. The config has `model` (path relative to the config), `references` keyed by `calm`, `authoritative`, `theatrical`, `friendly` (each with `path` to a 1–15 second mono PCM16 48 kHz WAV and its exact `text`), and optionally `names` (up to 32 public nicknames). A nickname is used only for an exact match; otherwise the seat number is used. This is reference-based synthesis, not fine-tuning. Each run creates new files in the sibling `Voices` folder. Audition them before use.
+
+Run `node scripts/atlas/rehearse.mjs --table /private/path/table.html` for the standalone practice table or `node scripts/atlas/rehearse.mjs /private/path/guided.html` for the guided check. Both are voice-free by default. Append up to eight `.atlas` paths to embed them. The destination must be new; embedded voices require an owner-only output directory outside the repository. Treat an embedded HTML as private audio, not a shareable website. The dashboard loads practice code on demand, not the standalone pages or personal voices.
+
+Without pairing, playback and recording run on the device hosting the game. A local checkout does not update a hosted dashboard.
+
+## Verification
+
+Run `node --import tsx scripts/atlas/verify-pair.mjs` after building the domain package. Set `ATLAS_CHROMIUM` to a local Chromium executable if needed. This runs the production web build in two isolated browser contexts, with a synthetic club, real Fastify pairing route and WebRTC, a synthetic microphone, muted output and no real voice pack. Verify the actual iPad, venue network and Mac separately.
+
+At 1366 × 1024 in WebKit and 1366 × 768 and 1000 × 600 in Chromium, open **Tie · 5:5**. Check **Finish voting** stays in the same position below the timer as **Next nominee** after the tie. Repeat with speech and a synthetic microphone active. All five co-host controls must fit on one row with at least 48 × 48 px targets. Simulate input loss before the vote: the warning must not move the phase action. Confirm that the partial take reappears after reload, without exposing another host’s or club’s audio.
+
+Run `npm run check:local`, the renderer test with `<python> -IB scripts/atlas/test_voice.py`, and `node scripts/atlas/verify.mjs /private/path/guided.html` with an eight-pack guided rehearsal (or append all eight paths for a voice-free guided file). The browser check uses a fresh muted offline Chromium context, synthetic audio, real browser playback scheduling, downloads and interrupted-take recovery. Set `ATLAS_CHROMIUM` to a local Chromium executable if necessary. This does not test physical speaker output, iPad Safari, a full game’s duration or individual voice quality.

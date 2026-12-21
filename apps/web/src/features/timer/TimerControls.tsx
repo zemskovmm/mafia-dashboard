@@ -1,4 +1,13 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useContext,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
+import { AtlasClock } from "../atlas/clock.js";
 import { reportError } from "../console/error-console.js";
 import { useMessages } from "../../i18n/I18nProvider.js";
 import { gameMessages } from "../../i18n/messages/game.js";
@@ -28,6 +37,7 @@ const scheduleFaintChime = (context: AudioContext, seconds: number): OscillatorN
 
 export const TimerControls = forwardRef<TimerControlsHandle>((_, ref) => {
   const { t } = useMessages(gameMessages);
+  const atlas = useContext(AtlasClock);
   const [timer, setTimer] = useState<CountdownState | null>(null);
   const [remaining, setRemaining] = useState(0);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -74,6 +84,8 @@ export const TimerControls = forwardRef<TimerControlsHandle>((_, ref) => {
     cancelScheduledWarning();
     const now = Date.now();
     const reading = readCountdown(startCountdown(seconds, now), now);
+    atlas?.current?.timer("start");
+    if (reading.timer.warningEmitted) atlas?.current?.timer("warning");
     scheduleWarning(seconds);
     setTimer(reading.timer);
     setRemaining(reading.remainingSeconds);
@@ -82,6 +94,11 @@ export const TimerControls = forwardRef<TimerControlsHandle>((_, ref) => {
   useImperativeHandle(ref, () => ({ start }));
 
   useEffect(() => cancelScheduledWarning, [cancelScheduledWarning]);
+
+  useEffect(() => {
+    if (timer?.status === "expired") atlas?.current?.timer("expiry");
+    else if (timer?.status === "running" && timer.warningEmitted) atlas?.current?.timer("warning");
+  }, [atlas, timer?.status, timer?.warningEmitted]);
 
   useEffect(() => {
     if (timer === null || timer.status !== "running") {
@@ -107,6 +124,7 @@ export const TimerControls = forwardRef<TimerControlsHandle>((_, ref) => {
     cancelScheduledWarning();
     const now = Date.now();
     const reading = readCountdown(toggleCountdown(timer, now), now);
+    if (reading.timer.status === "paused") atlas?.current?.timer("pause");
     if (reading.timer.status === "running" && !reading.timer.warningEmitted) {
       scheduleWarning((reading.timer.endsAt - now) / 1_000);
     }
@@ -156,6 +174,7 @@ export const TimerControls = forwardRef<TimerControlsHandle>((_, ref) => {
             ) {
               lastPointerTapRef.current = null;
               cancelScheduledWarning();
+              atlas?.current?.timer("cancel");
               setTimer(null);
               setRemaining(0);
             } else {
