@@ -85,15 +85,23 @@ it("routes only public cues to the paired Mac, cancels and fails silent on a los
   );
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => Response.json({ ticket: "fixture", sdp: "offer" })),
+    vi.fn(async () => Response.json({ ticket: "fixture", sdp: "offer", completion: true })),
   );
   const control = createRef<AtlasHandle>();
   const g = day();
   const next = completeCurrentTurn(g);
+  const advance = vi.fn();
   render(
     <LiveSidePanel
       game={g}
-      atlas={{ owner: "A", peer: { club: "c", manager: "m" }, live: true, reset: 0, control }}
+      atlas={{
+        owner: "A",
+        peer: { club: "c", manager: "m" },
+        live: true,
+        reset: 0,
+        control,
+        advance,
+      }}
     >
       {null}
     </LiveSidePanel>,
@@ -125,7 +133,38 @@ it("routes only public cues to the paired Mac, cancels and fails silent on a los
   expect(sent.at(-1)).toEqual(["cancel"]);
   tap("Atlas");
   await act(async () => tap("Enable Atlas"));
+  const ended = (id: number) =>
+    act(() =>
+      channel.onmessage(new MessageEvent("message", { data: JSON.stringify(["ended", id]) })),
+    );
+  expect(screen.queryByLabelText("Run speaking round")).toBeNull();
+  act(() => control.current?.timer("cancel"));
+  vi.useFakeTimers();
+  const heartbeat = window.setInterval(
+    () => channel.onmessage(new MessageEvent("message", { data: '["ping"]' })),
+    750,
+  );
+  tap("Run speaking round");
+  expect(sent.at(-1)).toEqual(["speak", 100, 1, "player1", "minute"]);
+  tap("Stop automation");
+  tap("Run speaking round");
+  ended(1);
+  expect(screen.queryByLabelText("Pause timer")).toBeNull();
+  ended(2);
+  expect(screen.getByLabelText("Pause timer")).toHaveTextContent("60");
+  act(() => vi.advanceTimersByTime(60000));
+  expect(sent.at(-1)).toEqual(["speak", 100, 3, "expiry"]);
+  ended(2);
+  expect(advance).not.toHaveBeenCalled();
+  ended(3);
+  ended(3);
+  expect(advance).toHaveBeenCalledExactlyOnceWith(1);
+  tap("Run speaking round");
   act(() => channel.onclose());
+  ended(4);
+  clearInterval(heartbeat);
+  expect(screen.queryByLabelText("Pause timer")).toBeNull();
+  vi.useRealTimers();
   expect(screen.getByRole("alert")).toHaveTextContent("Mac disconnected");
   expect(screen.queryByRole("button", { name: "Mute Atlas" })).toBeNull();
   const count = sent.length;
@@ -133,6 +172,42 @@ it("routes only public cues to the paired Mac, cancels and fails silent on a los
   expect(sent.length).toBe(count);
   expect(play).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "Start 60 second timer" })).toBeEnabled();
+});
+
+it("hands over to a nomination-only seat without starting another clock or skipping them", async () => {
+  const play = vi.spyOn(AtlasAudio.prototype, "play").mockResolvedValue();
+  vi.spyOn(AtlasAudio.prototype, "unlock").mockResolvedValue({} as AudioContext);
+  const control = createRef<AtlasHandle>();
+  const initial = day();
+  const game = {
+    ...initial,
+    players: initial.players.map((p) => (p.seat === 2 ? { ...p, mutePending: true } : p)),
+  };
+  const next = completeCurrentTurn(game);
+  const advance = vi.fn(() => control.current?.transition(game, next));
+  const voice = readVoice(await file().text());
+  const panel = (state: ReturnType<typeof day>) => (
+    <LiveSidePanel
+      game={state}
+      atlas={{ owner: "a", live: true, reset: 0, control, advance, initialVoices: [voice] }}
+    >
+      {null}
+    </LiveSidePanel>
+  );
+  const { rerender } = render(panel(game));
+  const tap = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  await act(async () => tap("Enable Atlas"));
+  vi.useFakeTimers();
+  tap("Run speaking round");
+  act(() => play.mock.calls.at(-1)![2]!());
+  act(() => vi.advanceTimersByTime(60000));
+  act(() => play.mock.calls.at(-1)![2]!());
+  rerender(panel(next));
+  expect(advance).toHaveBeenCalledExactlyOnceWith(1);
+  expect(play.mock.calls.at(-1)?.[1]).toEqual(["player2", "nominate"]);
+  expect(screen.queryByLabelText("Stop automation")).toBeNull();
+  expect(screen.queryByLabelText("Run speaking round")).toBeNull();
+  expect(screen.queryByLabelText("Pause timer")).toBeNull();
 });
 
 it("offers one-tap enable in a prepared rehearsal without speaking on load", async () => {

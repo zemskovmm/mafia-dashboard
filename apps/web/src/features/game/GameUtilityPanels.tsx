@@ -7,17 +7,19 @@ import { gameMessages } from "../../i18n/messages/game.js";
 
 import { getNominationSupporterSeats } from "../timeline/nomination-history.js";
 
-import { TimerControls } from "../timer/TimerControls.js";
+import { TimerControls, type TimerControlsHandle } from "../timer/TimerControls.js";
 import { usePlayerDisplayName } from "../players/player-display.js";
 import { LiquidCardGlass } from "../theme/LiquidCardGlass.js";
 
 export interface GameUtilityPanelsProps {
+  readonly timerRef?: Ref<TimerControlsHandle>;
   readonly game: GameState | null;
   readonly phaseControlsTargetRef?: Ref<HTMLDivElement>;
   readonly onSelectVotingCandidate?: (seat: number) => void;
 }
 
 export const GameUtilityPanels = ({
+  timerRef,
   game,
   phaseControlsTargetRef,
   onSelectVotingCandidate,
@@ -79,7 +81,7 @@ export const GameUtilityPanels = ({
   return (
     <>
       <div className="utility-panel-section" data-panel="timer">
-        <TimerControls />
+        <TimerControls ref={timerRef} />
         <div ref={phaseControlsTargetRef} className="table-advance timer-advance" />
       </div>
       {showVotingOrder ? (

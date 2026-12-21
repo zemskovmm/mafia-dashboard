@@ -230,6 +230,13 @@ function PracticeTable({ voices, session }: WorkspaceProps) {
           live: true,
           reset: generation,
           control,
+          advance:
+            practice && !leaving
+              ? (seat) => {
+                  if (current.current === practice)
+                    accept({ type: "turn.completed", payload: { seat } });
+                }
+              : undefined,
           initialVoices: voices,
           practice: session,
         }}

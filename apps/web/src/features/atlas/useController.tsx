@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useMessages } from "../../i18n/I18nProvider.js";
-import { connect, type Capture, type Link, type Peer, type Status } from "./link.js";
+import { connect, type Capture, type Feedback, type Link, type Peer } from "./link.js";
 import { messages } from "./messages.js";
 
 export function useController(
@@ -18,6 +18,9 @@ export function useController(
   const [soundLost, setSoundLost] = useState(false);
   const link = useRef<Link | null>(null);
   const stamp = useRef(0);
+  const [completion, setCompletion] = useState(false);
+  const sequence = useRef(0);
+  const pending = useRef<{ id: number; ended: () => void } | null>(null);
   const paired = phase === "paired";
   const busy = paired || phase === "pairing";
   const disconnect = useCallback(
@@ -25,6 +28,8 @@ export function useController(
       link.current?.close();
       link.current = null;
       stamp.current = 0;
+      pending.current = null;
+      setCompletion(false);
       mute();
       setCapture("idle");
       setConsent(false);
@@ -53,21 +58,33 @@ export function useController(
       peer,
       {
         code,
-        receive: ([, clock, status, armed, problem, interrupted]: Status) => {
+        receive: (feedback: Feedback) => {
+          if (feedback[0] === "ended") {
+            const call = pending.current;
+            if (call?.id !== feedback[1]) return;
+            pending.current = null;
+            call.ended();
+            return;
+          }
+          const [, clock, status, armed, problem, interrupted] = feedback;
           stamp.current = clock;
           setPhase("paired");
           setCapture(status);
           setConsent(armed);
           setWarning(problem);
           setSoundLost(interrupted);
-          if (interrupted) mute();
+          if (interrupted) {
+            pending.current = null;
+            mute();
+          }
         },
       },
-      () => {},
+      setCompletion,
       () => disconnect(true),
     );
   }
   const cancel = useCallback(() => {
+    pending.current = null;
     if (stamp.current) link.current?.send(["cancel"]);
   }, []);
   return {
@@ -75,7 +92,14 @@ export function useController(
     soundLost,
     busy,
     cancel,
-    play: (keys: string[]) => link.current?.send(["play", stamp.current, ...keys]),
+    completion,
+    play: (keys: string[], ended?: () => void) => {
+      pending.current = null;
+      if (!ended) return link.current?.send(["play", stamp.current, ...keys]);
+      const id = ++sequence.current;
+      pending.current = { id, ended };
+      link.current?.send(["speak", stamp.current, id, ...keys]);
+    },
     warning:
       phase === "dropped"
         ? t("dropped")

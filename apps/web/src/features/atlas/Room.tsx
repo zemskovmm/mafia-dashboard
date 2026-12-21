@@ -196,6 +196,17 @@ function Station({
           show: setCode,
           receive(command: Command) {
             switch (command[0]) {
+              case "speak": {
+                if (!canPlay.current) break;
+                const [, , id, ...keys] = command;
+                void audio
+                  .play(pack.voice.clips, keys, () => {
+                    if (ticket === generation.current && canPlay.current)
+                      link.current?.send(["ended", id]);
+                  })
+                  .catch(failure);
+                break;
+              }
               case "play":
                 if (canPlay.current)
                   void audio.play(pack.voice.clips, command.slice(2) as string[]).catch(failure);

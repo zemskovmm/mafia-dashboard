@@ -124,6 +124,7 @@ describe("server HTTP security policy", () => {
       expect((await post(poll)).json()).toEqual({ sdp: null });
       const claimed = (await post(join)).json();
       expect(claimed.sdp).toBe(sdp);
+      expect(claimed.completion).toBeFalsy();
       expect(claimed.ticket).not.toBe(ticket);
       expect((await post(join)).statusCode).toBe(404);
       const answer = { action: "answer", ticket: claimed.ticket, sdp };
@@ -132,6 +133,11 @@ describe("server HTTP security policy", () => {
       expect((await post(answer)).statusCode).toBe(404);
       expect((await post(poll)).json()).toEqual({ sdp });
       expect((await post(poll)).statusCode).toBe(404);
+      const capable = (await post({ ...offer, completion: true })).json();
+      expect((await post({ ...join, code: capable.code })).json()).toMatchObject({
+        sdp,
+        completion: true,
+      });
       const second = (await post(offer)).json();
       const now = Date.now();
       vi.spyOn(Date, "now").mockReturnValue(now + 121_000);

@@ -6,6 +6,7 @@ import { TableRehearsal } from "./TableRehearsal.js";
 const button = (name: string) => screen.getByRole("button", { name });
 const tap = (name: string) => fireEvent.click(button(name));
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -46,6 +47,100 @@ it("runs the actual ten-seat table with the host's own nominations and no sessio
   expect(calls().at(-1)).toEqual(["voting", "player4", "player6", "vote4"]);
   expect(button("Vote as № 1 for № 4")).toBeEnabled();
   expect(network).not.toHaveBeenCalled();
+});
+
+it("times a delegated speaking round from the end of each call and stops before voting", async () => {
+  const calls = await withVoice();
+  const finishCall = () => {
+    const done = vi.mocked(AtlasAudio.prototype.play).mock.calls.at(-1)?.[2];
+    expect(done).toBeTypeOf("function");
+    act(() => done!());
+  };
+  tap("From the beginning");
+  tap("Mafia asleep");
+  tap("Begin round zero");
+  vi.useFakeTimers();
+  tap("Run speaking round");
+  expect(calls().at(-1)).toEqual(["player1", "minute"]);
+  expect(screen.queryByLabelText("Pause timer")).toBeNull();
+  finishCall();
+  expect(button("Pause timer")).toHaveTextContent("60");
+  tap("Nominate № 4");
+  act(() => vi.advanceTimersByTime(50000));
+  expect(calls().at(-1)).toEqual(["warning"]);
+  tap("Pause timer");
+  act(() => vi.advanceTimersByTime(15000));
+  expect(button("Resume timer")).toHaveTextContent("10");
+  tap("Resume timer");
+  act(() => vi.advanceTimersByTime(10000));
+  expect(calls().at(-1)).toEqual(["expiry"]);
+  tap("Ledger");
+  finishCall();
+  expect(calls().at(-1)).toEqual(["player2", "minute"]);
+  tap("Table");
+  tap("Nominate № 6");
+  for (let seat = 2; seat <= 10; seat++) {
+    expect(calls().at(-1)).toEqual([`player${seat}`, "minute"]);
+    finishCall();
+    act(() => vi.advanceTimersByTime(60000));
+    expect(calls().at(-1)).toEqual(["expiry"]);
+    finishCall();
+  }
+  expect(button("Begin voting")).toBeEnabled();
+  expect(screen.queryByLabelText("Stop automation")).toBeNull();
+  expect(calls().at(-1)).toEqual(["expiry"]);
+  tap("Begin voting");
+  expect(calls().at(-1)).toEqual(["voting", "player4", "player6", "vote4"]);
+});
+
+it("times only tie speakers, stops at a decision and never opens a revote", async () => {
+  const calls = await withVoice();
+  tap("Tie · 5:5");
+  expect(screen.queryByLabelText("Run speaking round")).toBeNull();
+  tap("Finish voting");
+  vi.useFakeTimers();
+  const finish = () => act(() => vi.mocked(AtlasAudio.prototype.play).mock.calls.at(-1)![2]!());
+  tap("Run speaking round");
+  finish();
+  expect(button("Pause timer")).toHaveTextContent("30");
+  act(() => vi.advanceTimersByTime(30000));
+  tap("Practice scenarios");
+  finish();
+  tap("Back to the table");
+  expect(button("Next nominee")).toBeEnabled();
+  tap("Run speaking round");
+  for (const seat of [7, 8]) {
+    expect(calls().at(-1)).toEqual([`player${seat}`, "short"]);
+    finish();
+    act(() => vi.advanceTimersByTime(30000));
+    finish();
+  }
+  expect(button("Begin revote")).toBeEnabled();
+  expect(screen.queryByLabelText("Stop automation")).toBeNull();
+});
+
+it("drops missed confirmations and cancels pending speech on a manual timer replacement", async () => {
+  const calls = await withVoice();
+  tap("Ballot · 7 and 8");
+  vi.useFakeTimers();
+  tap("Run speaking round");
+  const expired = vi.mocked(AtlasAudio.prototype.play).mock.calls.at(-1)![2]!;
+  act(() => vi.advanceTimersByTime(25000));
+  expect(button("Run speaking round")).toBeEnabled();
+  tap("Run speaking round");
+  const pending = vi.mocked(AtlasAudio.prototype.play).mock.calls.at(-1)![2]!;
+  act(() => expired());
+  expect(screen.queryByLabelText("Pause timer")).toBeNull();
+  const cancel = vi.spyOn(AtlasAudio.prototype, "cancel");
+  tap("Start 20 second timer");
+  expect(cancel).toHaveBeenCalled();
+  act(() => pending());
+  expect(button("Pause timer")).toHaveTextContent("20");
+  act(() => vi.advanceTimersByTime(20000));
+  expect(calls().at(-1)).toEqual(["expiry"]);
+  expect(vi.mocked(AtlasAudio.prototype.play).mock.calls.at(-1)![2]).toBeUndefined();
+  expect(screen.queryByLabelText("Stop automation")).toBeNull();
+  expect(button("Begin voting")).toBeEnabled();
 });
 
 it("enters a real tied ballot silently and permits a different outcome after Undo", async () => {

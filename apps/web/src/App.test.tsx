@@ -5491,6 +5491,63 @@ describe("developer menu", () => {
     expect(api.saveGameSession).not.toHaveBeenCalled();
   });
 
+  it("records one delegated handover, replays it and ignores late audio after Undo", async () => {
+    const play = vi.spyOn(atlasPlayback.AtlasAudio.prototype, "play").mockResolvedValue();
+    vi.spyOn(atlasPlayback.AtlasAudio.prototype, "unlock").mockResolvedValue({} as AudioContext);
+    vi.spyOn(atlasPlayback, "readVoice").mockReturnValue({
+      language: "ru",
+      tone: "calm",
+      names: [],
+      clips: new Map(),
+    });
+    restoreFederationCheckpoint(assignedGame);
+    render(
+      <ClubWorkspace
+        club={testClub}
+        userId="local-atlas-host"
+        fancyStuff={DEFAULT_FANCY_STUFF_SETTINGS}
+        onFancyStuffChange={() => undefined}
+        onExit={() => undefined}
+        onEditClub={() => undefined}
+        onDeleteClub={() => Promise.resolve()}
+      />,
+    );
+    const tap = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    tap("Atlas");
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("Import voice packs"), {
+        target: { files: [{ size: 2, text: async () => "{}" }] },
+      });
+    });
+    await act(async () => tap("Enable Atlas"));
+    expect(play).not.toHaveBeenCalled();
+    vi.useFakeTimers();
+    try {
+      tap("Run speaking round");
+      act(() => play.mock.calls.at(-1)![2]!());
+      act(() => vi.advanceTimersByTime(60000));
+      expect(gameScreenHarness.liveGame?.currentTurnIndex).toBe(0);
+      const expiry = play.mock.calls.at(-1)![2]!;
+      act(() => expiry());
+      act(() => expiry());
+      expect(gameScreenHarness.liveGame?.currentTurnIndex).toBe(1);
+      const state = JSON.parse(
+        window.localStorage.getItem("mafia-dashboard.game-session.v5") ?? "null",
+      ).current.state;
+      expect(state.events).toHaveLength(2);
+      expect(state.events[1]).toMatchObject({ type: "turn.completed", payload: { seat: 1 } });
+      expect(replayGameLog(state.initialGame, state.events).game).toEqual(state.game);
+      const next = play.mock.calls.at(-1)![2]!;
+      tap("Undo last action");
+      act(() => next());
+      expect(gameScreenHarness.liveGame?.currentTurnIndex).toBe(0);
+      expect(screen.queryByLabelText("Pause timer")).toBeNull();
+      expect(screen.queryByLabelText("Stop automation")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("speaks an accepted host selection but not a restored checkpoint, preview or undo", async () => {
     const user = userEvent.setup();
     const play = vi.spyOn(atlasPlayback.AtlasAudio.prototype, "play").mockResolvedValue();

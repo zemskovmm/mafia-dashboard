@@ -17,7 +17,12 @@ const sdp = z
     );
   });
 const signal = z.discriminatedUnion("action", [
-  z.strictObject({ action: z.literal("offer"), manager, sdp }),
+  z.strictObject({
+    action: z.literal("offer"),
+    manager,
+    sdp,
+    completion: z.literal(true).optional(),
+  }),
   z.strictObject({ action: z.literal("join"), manager, code: z.string().regex(/^\d{6}$/) }),
   z.strictObject({ action: z.literal("answer"), manager, ticket, sdp }),
   z.strictObject({ action: z.literal("poll"), manager, ticket }),
@@ -30,6 +35,7 @@ interface Pending {
   expires: number;
   code: string;
   offer: string;
+  completion: boolean;
   receiver: string;
   controller?: string;
   answer?: string;
@@ -57,6 +63,7 @@ export function atlasPairing() {
         code: String(randomInt(100000, 1000000)),
         receiver: randomUUID(),
         offer: data.sdp,
+        completion: data.completion === true,
       };
       pending.set(key, entry);
       setTimeout(() => {
@@ -67,7 +74,7 @@ export function atlasPairing() {
     if (pair && pair.expires > Date.now()) {
       if (data.action === "join" && !pair.controller && data.code === pair.code) {
         pair.controller = randomUUID();
-        return { ticket: pair.controller, sdp: pair.offer };
+        return { ticket: pair.controller, sdp: pair.offer, completion: pair.completion };
       }
       if (data.action === "answer" && data.ticket === pair.controller && !pair.answer) {
         pair.answer = data.sdp;

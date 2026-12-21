@@ -29,6 +29,8 @@ export interface AtlasHandle {
 }
 export interface AtlasBinding {
   peer?: Peer;
+  /** Same synchronous, guarded action as the host's Next player button. */
+  advance?: (seat: number) => void;
   /** Optional local voices in a standalone rehearsal, never server data. */
   initialVoices?: readonly Voice[];
   loadPractice?: () => Promise<ComponentType<PracticeSession>>;

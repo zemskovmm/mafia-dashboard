@@ -35,6 +35,36 @@ it("prevents a stopped decode from starting and stops all scheduled sources on m
   expect(b.stop).toHaveBeenCalled();
   await expect(audio.play(clips, ["unknown"])).rejects.toThrow();
 });
+it("acknowledges the end of the last clip, never scheduling or a cancelled source", async () => {
+  const nodes: AudioBufferSourceNode[] = [];
+  const audio = new AtlasAudio(
+    () =>
+      ({
+        resume: vi.fn(),
+        state: "running",
+        currentTime: 0,
+        decodeAudioData: async () => ({ duration: 1 }),
+        createBufferSource: () => {
+          const node = { start: vi.fn(), stop: vi.fn(), connect: vi.fn(), disconnect: vi.fn() };
+          nodes.push(node as unknown as AudioBufferSourceNode);
+          return node;
+        },
+      }) as unknown as AudioContext,
+  );
+  const done = vi.fn();
+  const clips = new Map([["call", "QUJD"]]);
+  await audio.play(clips, ["call", "call"], done);
+  nodes[0]!.onended?.(new Event("ended"));
+  expect(done).not.toHaveBeenCalled();
+  nodes[1]!.onended?.(new Event("ended"));
+  expect(done).toHaveBeenCalledOnce();
+  await audio.play(clips, ["call"], done);
+  const stale = nodes[2]!.onended;
+  audio.cancel();
+  stale?.call(nodes[2]!, new Event("ended"));
+  expect(done).toHaveBeenCalledOnce();
+});
+
 it("disconnects every scheduled cue on output interruption even if stop fails", async () => {
   const disconnect = vi.fn();
   const context = {

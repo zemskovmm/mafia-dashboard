@@ -1,6 +1,6 @@
 # Atlas voice co-host
 
-Atlas is an optional manager control in the Game sidebar. It does not control Casper, take a seat, listen for commands, adjudicate votes, change game records, or train on room audio. Single-device speech needs no extra server. The dashboard still has its ordinary sign-in, persistence and connectivity requirements.
+Atlas is an optional manager control in the Game sidebar. It does not control Casper, take a seat, listen for commands, adjudicate votes or train on room audio. Only an explicitly delegated speaking round can record the same next-speaker action as a host tap. Single-device speech needs no extra server. The dashboard still has its ordinary sign-in, persistence and connectivity requirements.
 
 ## Host on iPad with sound and recording on a Mac
 
@@ -11,7 +11,7 @@ Atlas is an optional manager control in the Game sidebar. It does not control Ca
 5. After everyone agrees, confirm consent on the Mac for one take. Start recording from the iPad or Mac and grant microphone access on the Mac. Check **REC** on both. Stop from either device and download on the Mac. The room mic hears any music and announcements acoustically; this is not a digital mix. Muting Atlas or losing speaker output does not stop recording. After **Restore sound** on the Mac, check audio and re-enable on the tablet.
 6. Keep both pages visible, awake and connected. Leaving Game, hiding a page, losing the connection or failing the periodic manager check ends the pairing and stops capture. Check the Mac for the take. Continue manually or pair again; missed cues are never replayed. A browser cannot confirm physical output, so rehearse the real setup before use.
 
-The dashboard exchanges short-lived WebRTC connection descriptions (including network candidates) for the same manager and club in server memory. Codes are single-use; a new request replaces an outstanding code. Pairing assumes the existing single app replica. Only a direct data channel is used, with no external STUN/TURN service or audio/video tracks. The channel carries public clip IDs, cancellation, recording commands and device status. A guest network with client isolation or restricted local discovery may prevent pairing. The dashboard rechecks manager access while paired. No voice, recording, game snapshot or role assignment is sent for pairing.
+The dashboard exchanges short-lived WebRTC connection descriptions (including network candidates) for the same manager and club in server memory. Codes are single-use; a new request replaces an outstanding code. Pairing assumes the existing single app replica. Only a direct data channel is used, with no external STUN/TURN service or audio/video tracks. The channel carries public clip IDs, cancellation, recording commands and device status including playback completion. A guest network with client isolation or restricted local discovery may prevent pairing. The dashboard rechecks manager access while paired. No voice, recording, game snapshot or role assignment is sent for pairing.
 
 ## Rehearse first
 
@@ -26,9 +26,15 @@ The separate private HTML files still work offline: **Practice table** includes 
 ## Use voice during a game
 
 1. Open **Atlas**. Select a language and delivery. If no voice is installed, import one or more local `.atlas` files. Only use trusted packs; they contain the actual sound that will play. The ordinary dashboard forgets them on reload.
-2. Use **Sound check**, then **Enable Atlas**. Choose a cue or walk the sequence. Verify all numbers, stress and pace in the destination room before a game. Start a timer yourself during a speech. Test mute during a long introduction.
+2. Use **Sound check**, then **Enable Atlas**. Choose a cue or walk the sequence. Verify all numbers, stress and pace in the destination room before a game. Unless you choose Auto, start timers and advance manually. Test mute during a long introduction.
 3. In the actual dashboard, enable Atlas during setup or at any live point. It speaks only new actions, never catches up from a save or replay. Turn off individual categories to handle those parts in person. Press **Mute Atlas** to cut all its speech and return to manual hosting. It leaves music, the ordinary timer chime, countdown and recording alone. Switching voice cancels pending speech; restart a running speech timer if you want its warnings in the new voice.
-4. First-night planning and greeting, morning, speakers, ballot order, nominee changes, ties, farewells, nightfall and results use the public game state. The speech timer calls ten seconds and expiry; it never advances play. **Say stop** and **Say count** speak the selected ballot's stop and displayed total without casting or accepting votes. After nightfall use **Call Don** and **Call Sheriff** in the same order and with the same pauses every night, even if a private check is skipped. Atlas never reads a private role assignment, target or check result to the room.
+4. First-night planning and greeting, morning, speakers, ballot order, nominee changes, ties, farewells, nightfall and results use the public game state. The speech timer calls ten seconds and expiry; a manual timer never advances play. **Say stop** and **Say count** speak the selected ballot's stop and displayed total without casting or accepting votes. After nightfall use **Call Don** and **Call Sheriff** in the same order and with the same pauses every night, even if a private check is skipped. Atlas never reads a private role assignment, target or check result to the room.
+
+## Run a speaking round
+
+1. With **Atlas** enabled, leave **Speech timer** and **Day and speakers** on (**Voting** for a tie). On a timed turn with the clock idle, tap **Auto** / **Авто** in the sidebar. This delegates only the current speaking round, starting with a fresh announcement for the current speaker. It works in practice too. For paired sound, reload both devices before pairing if they were running different releases.
+2. Atlas waits for playback to finish locally or on the Mac before starting the normal 60- or 30-second clock. Tap the clock to pause and resume. Enter nominations and support as usual. After the ten-second warning and the completed time call, the iPad performs one ordinary **Next player** or **Next nominee** action. It appears in history and can be undone. No microphone is needed.
+3. You handle nomination-only turns, voting, revotes and night. Atlas calls time for the last speaker and leaves the phase button to you. Tap **Stop auto** / **Стоп авто** to take over, or mute Atlas. The clock and any recording continue independently. A new preset, clock reset, manual handover, Undo, Preview, opening Atlas settings or leaving play also ends automation. If a call is interrupted or unconfirmed, check the current player and continue manually. Atlas never catches up from an earlier turn.
 
 ## Before using the room system
 
@@ -55,7 +61,7 @@ Without pairing, playback and recording run on the device hosting the game. A lo
 
 ## Verification
 
-Run `node --import tsx scripts/atlas/verify-pair.mjs` after building the domain package. Set `ATLAS_CHROMIUM` to a local Chromium executable if needed. This runs the production web build in two isolated browser contexts, with a synthetic club, real Fastify pairing route and WebRTC, a synthetic microphone, muted output and no real voice pack. Verify the actual iPad, venue network and Mac separately.
+Run `node --import tsx scripts/atlas/verify-pair.mjs` after building the domain package. Set `ATLAS_CHROMIUM` to a local Chromium executable if needed. This runs the production web build in two isolated browser contexts, with a synthetic club, real Fastify pairing route and WebRTC, a synthetic microphone, muted output and no real voice pack. Allow a full minute for a real timed handover; its test game is saved only in memory and checked by replay. Verify the actual iPad, venue network and Mac separately.
 
 At 1366 × 1024 in WebKit and 1366 × 768 and 1000 × 600 in Chromium, open **Tie · 5:5**. Check **Finish voting** stays in the same position below the timer as **Next nominee** after the tie. Repeat with speech and a synthetic microphone active. All five co-host controls must fit on one row with at least 48 × 48 px targets. Simulate input loss before the vote: the warning must not move the phase action. Confirm that the partial take reappears after reload, without exposing another host’s or club’s audio.
 

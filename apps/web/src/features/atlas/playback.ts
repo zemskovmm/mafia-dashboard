@@ -113,6 +113,7 @@ export class AtlasAudio {
   cancel() {
     this.generation++;
     for (const node of this.sources) {
+      node.onended = null;
       try {
         node.stop();
       } catch {
@@ -156,7 +157,7 @@ export class AtlasAudio {
       throw error;
     }
   }
-  async play(clips: Map<string, string>, keys: string[]) {
+  async play(clips: Map<string, string>, keys: string[], ended?: () => void) {
     this.cancel();
     const generation = this.generation;
     try {
@@ -185,6 +186,12 @@ export class AtlasAudio {
         node.buffer = buffer;
         node.connect(context.destination);
         this.sources.push(node);
+        if (ended && this.sources.length === buffers.length) {
+          node.onended = () => {
+            node.onended = null;
+            if (generation === this.generation && context.state === "running") ended();
+          };
+        }
         node.start(at);
         at += buffer.duration + 0.08;
       }

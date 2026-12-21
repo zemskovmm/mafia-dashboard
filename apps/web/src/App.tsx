@@ -2921,6 +2921,27 @@ const ClubWorkspaceContent = ({
                 owner: JSON.stringify([club.id, userId]),
                 peer: { club: club.id, manager: userId },
                 control: atlasRef,
+                advance:
+                  game &&
+                  finalResults === null &&
+                  !activeDrawer &&
+                  !rulesOpen &&
+                  !sessionSync.needsRemoteVerification &&
+                  canApplyGameScreenMutation()
+                    ? (seat) => {
+                        const current = canonicalGameRef.current;
+                        if (
+                          canApplyGameScreenMutation() &&
+                          !hasIntermediateDraftRef.current &&
+                          headEventIdRef.current === headEventId &&
+                          current &&
+                          (current.phase === "day" || current.phase === "car-crash") &&
+                          current.turnOrder[current.currentTurnIndex] === seat &&
+                          current.currentTurnIndex + 1 < current.turnOrder.length
+                        )
+                          acceptGameEvent({ type: "turn.completed", payload: { seat } });
+                      }
+                    : undefined,
                 loadPractice:
                   game === null && setupStep === "players" && !availabilityScreenOpen
                     ? async () =>

@@ -1,5 +1,6 @@
 import {
   type ComponentType,
+  type RefObject,
   useCallback,
   useEffect,
   useId,
@@ -19,6 +20,8 @@ import type { AtlasBinding, AtlasHandle, PracticeSession, VoiceSettings } from "
 import { messages } from "./messages.js";
 import { useRoom } from "./useRoom.js";
 import { useController } from "./useController.js";
+import { useSpeakingRound } from "./useSpeakingRound.js";
+import type { TimerControlsHandle } from "../timer/TimerControls.js";
 import "./atlas.css";
 
 const voiceId = (voice: Voice) => `${voice.language}-${voice.tone}`;
@@ -26,10 +29,12 @@ export function AtlasControls({
   binding,
   game,
   hidden,
+  timer,
 }: {
   binding: AtlasBinding;
   game: GameState | null;
   hidden: boolean;
+  timer: RefObject<TimerControlsHandle | null>;
 }) {
   const { t } = useMessages(messages);
   const display = usePlayerDisplayName();
@@ -96,10 +101,6 @@ export function AtlasControls({
     };
   }, [audio, enabled, failure, mac.busy]);
   useLayoutEffect(() => {
-    cancel();
-    if (hidden) setOpen(false);
-  }, [cancel, hidden, live, binding.reset]);
-  useLayoutEffect(() => {
     setPractice(null);
     setOpening(false);
     return () => {
@@ -112,20 +113,6 @@ export function AtlasControls({
     },
     [],
   );
-  useEffect(() => {
-    const silence = () => {
-      if (document.hidden) {
-        cancel();
-        setOpening(false);
-      }
-    };
-    document.addEventListener("visibilitychange", silence);
-    return () => {
-      document.removeEventListener("visibilitychange", silence);
-      cancel();
-      audio.dispose();
-    };
-  }, [audio, cancel]);
   const load = async (files: File[]) => {
     if (!files.length) return;
     const ticket = ++importing.current;
@@ -188,15 +175,65 @@ export function AtlasControls({
       if (ticket === epoch.current) failure();
     }
   };
-  const play = (keys: string[]) => {
+  const play = (keys: string[], ended?: () => void) => {
     if (!keys.length || document.hidden) return;
-    if (mac.paired) mac.play(keys);
-    else if (!mac.busy && voice) void audio.play(voice.clips, keys).catch(failure);
+    if (mac.paired) mac.play(keys, ended);
+    else if (!mac.busy && voice) {
+      const playing = ended ? audio.play(voice.clips, keys, ended) : audio.play(voice.clips, keys);
+      void playing.catch(failure);
+    }
   };
+  const announce = (state: GameState, keys: string[], ended?: () => void) =>
+    play(
+      keys.map((key) => {
+        if (mac.paired || !key.startsWith("player") || !voice?.names.length) return key;
+        const player = state.players.find((p) => p.seat === Number(key.slice(6)));
+        const index = player ? voice.names.indexOf(display(player)) : -1;
+        return index < 0 ? key : `name${index}`;
+      }),
+      ended,
+    );
+  const canRun =
+    live &&
+    enabled &&
+    ready &&
+    (!mac.paired || mac.completion) &&
+    !open &&
+    flags.has("timer") &&
+    flags.has(game?.phase === "car-crash" ? "voting" : "day");
+  const round = useSpeakingRound(
+    game,
+    canRun ? binding.advance : undefined,
+    timer,
+    announce,
+    silenceOutput,
+  );
+  const stopRound = round.stop;
+  useLayoutEffect(() => {
+    stopRound();
+    cancel();
+    if (hidden) setOpen(false);
+  }, [cancel, stopRound, hidden, live, binding.reset]);
+  useEffect(() => {
+    const silence = () => {
+      if (document.hidden) {
+        stopRound();
+        cancel();
+        setOpening(false);
+      }
+    };
+    document.addEventListener("visibilitychange", silence);
+    return () => {
+      document.removeEventListener("visibilitychange", silence);
+      cancel();
+      audio.dispose();
+    };
+  }, [audio, cancel, stopRound]);
   useImperativeHandle<AtlasHandle, AtlasHandle>(binding.control, () => ({
     transition(before, after) {
       if (!live || !enabled || !ready || document.hidden) return;
       try {
+        if (round.handover(after)) return;
         const cues = calls(before, after);
         const privateStep = before?.phase.startsWith("night-") && after.phase.startsWith("night-");
         if (
@@ -204,22 +241,23 @@ export function AtlasControls({
           speechKey(before) !== speechKey(after) ||
           cues.length ||
           after.ballot?.dispute
-        )
+        ) {
+          stopRound();
           cancel();
+        }
         const keys = cues.filter((cue) => flags.has(cue.group)).flatMap((cue) => cue.keys);
-        play(
-          keys.map((key) => {
-            if (mac.paired || !key.startsWith("player") || !voice?.names.length) return key;
-            const player = after.players.find((p) => p.seat === Number(key.slice(6)));
-            const index = player ? voice.names.indexOf(display(player)) : -1;
-            return index < 0 ? key : `name${index}`;
-          }),
-        );
+        announce(after, keys);
       } catch {
         failure();
       }
     },
     timer(event) {
+      if (event === "start" || event === "cancel" || event === "expiry") {
+        if (round.clock(event)) {
+          armed.current = null;
+          return;
+        }
+      }
       if (!live || !enabled || !flags.has("timer") || document.hidden) return;
       try {
         const turn = speechKey(game);
@@ -303,6 +341,22 @@ export function AtlasControls({
         {!open && (
           <>
             {enabled ? off : (binding.initialVoices || binding.practice) && voice && live && on}
+            {(round.available || round.active) && (
+              <button
+                type="button"
+                aria-label={t(round.active ? "stopRound" : "runRound")}
+                title={t(round.active ? "stopRound" : "runRound")}
+                className={round.active ? "atlas-enable" : undefined}
+                onClick={() => {
+                  if (round.active) {
+                    stopRound();
+                    cancel();
+                  } else round.start();
+                }}
+              >
+                {t(round.active ? "stopAuto" : "runShort")}
+              </button>
+            )}
             {recording}
             {warning}
           </>

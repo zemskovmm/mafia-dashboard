@@ -3,25 +3,34 @@ import { requiredClips } from "./playback.js";
 export type Peer = { club: string; manager: string };
 export type Capture = "idle" | "waiting" | "recording" | "saving";
 export type Status = ["status", number, Capture, boolean, boolean, boolean];
-export type Command = ["play", number, ...string[]] | ["start", number] | ["stop"] | ["cancel"];
+export type Feedback = Status | ["ended", number];
+export type Command =
+  | ["play", number, ...string[]]
+  | ["speak", number, number, ...string[]]
+  | ["start", number]
+  | ["stop"]
+  | ["cancel"];
 export interface Link {
   close(): void;
-  send(message: Command | Status): void;
+  send(message: Command | Feedback): void;
 }
 
 const publicKeys = new Set(requiredClips);
+const validId = (id: unknown) => typeof id === "number" && Number.isSafeInteger(id) && id > 0;
 function isCommand([action, stamp, ...keys]: unknown[]) {
   if (action === "cancel" || action === "stop") return stamp === undefined;
   if (!Number.isFinite(stamp)) return false;
   if (action === "start") return keys.length === 0;
+  if (action === "speak" && !validId(keys.shift())) return false;
   return (
-    action === "play" &&
+    (action === "play" || action === "speak") &&
     keys.length > 0 &&
     keys.length <= 12 &&
     keys.every((key) => typeof key === "string" && publicKeys.has(key))
   );
 }
-function isStatus(value: unknown[]) {
+function isFeedback(value: unknown[]) {
+  if (value[0] === "ended") return value.length === 2 && validId(value[1]);
   const [action, stamp, capture, consent, warning, soundLost] = value;
   return (
     value.length === 6 &&
@@ -36,7 +45,7 @@ function isStatus(value: unknown[]) {
 }
 
 type Endpoint =
-  | { code: string; receive: (status: Status) => void }
+  | { code: string; receive: (feedback: Feedback) => void }
   | { show: (code: string) => void; receive: (command: Command) => void };
 
 // Only the rendezvous uses HTTPS. No STUN/TURN providers and no media tracks.
@@ -44,7 +53,7 @@ type Endpoint =
 export function connect(
   peer: Peer,
   endpoint: Endpoint,
-  opened: () => void,
+  opened: (completion: boolean) => void,
   lost: () => void,
 ): Link {
   const lifetime = new AbortController();
@@ -74,9 +83,9 @@ export function connect(
   function visibility() {
     if (document.hidden) fail();
   }
-  function send(message: Command | Status | ["ping"]) {
+  function send(message: Command | Feedback | ["ping"]) {
     if (signal.aborted) return;
-    if (message[0] !== "ping" && !("code" in endpoint ? isCommand(message) : isStatus(message)))
+    if (message[0] !== "ping" && !("code" in endpoint ? isCommand(message) : isFeedback(message)))
       return fail();
     if (wire?.readyState !== "open" || wire.bufferedAmount > 4096) return fail();
     try {
@@ -115,7 +124,7 @@ export function connect(
         send(["ping"]);
       }, 750);
       authorize = window.setInterval(() => void post({ action: "check" }).catch(fail), 30000);
-      opened();
+      opened(offer?.completion === true);
     };
     channel.onmessage = ({ data }) => {
       if (signal.aborted) return;
@@ -127,8 +136,8 @@ export function connect(
         last = performance.now();
         if (value.length === 1 && value[0] === "ping") return;
         if ("code" in endpoint) {
-          if (!isStatus(value)) return fail();
-          endpoint.receive(value as Status);
+          if (!isFeedback(value)) return fail();
+          endpoint.receive(value as Feedback);
         } else {
           if (!isCommand(value)) return fail();
           // Echo a recent receiver clock sample: no synchronized device clocks needed.
@@ -156,7 +165,7 @@ export function connect(
       await post({ action: "answer", ticket: offer.ticket, sdp });
       return;
     }
-    const { ticket, code } = await post({ action: "offer", sdp });
+    const { ticket, code } = await post({ action: "offer", sdp, completion: true });
     endpoint.show(code);
     while (!signal.aborted) {
       await new Promise((resolve) => window.setTimeout(resolve, 1200));

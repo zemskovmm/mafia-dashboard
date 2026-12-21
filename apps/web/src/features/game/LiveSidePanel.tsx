@@ -1,4 +1,5 @@
-import type { ReactNode, Ref } from "react";
+import { useRef, type ReactNode, type Ref } from "react";
+import type { TimerControlsHandle } from "../timer/TimerControls.js";
 import type { GameState } from "@mafia/game-domain";
 import { GlassSurface } from "../theme/GlassSurface.js";
 import { useMessages } from "../../i18n/I18nProvider.js";
@@ -25,6 +26,7 @@ export const LiveSidePanel = ({
   children,
 }: LiveSidePanelProps) => {
   const { t } = useMessages(gameMessages);
+  const timer = useRef<TimerControlsHandle>(null);
 
   return (
     <GlassSurface
@@ -33,9 +35,18 @@ export const LiveSidePanel = ({
       aria-label={t("live.panel")}
       hidden={hidden}
     >
-      {atlas && <AtlasControls key={atlas.owner} binding={atlas} game={game} hidden={hidden} />}
+      {atlas && (
+        <AtlasControls
+          key={atlas.owner}
+          binding={atlas}
+          game={game}
+          hidden={hidden}
+          timer={timer}
+        />
+      )}
       <AtlasClock.Provider value={atlas?.control}>
         <GameUtilityPanels
+          timerRef={timer}
           game={game}
           phaseControlsTargetRef={phaseControlsTargetRef}
           onSelectVotingCandidate={hidden ? undefined : onSelectVotingCandidate}
