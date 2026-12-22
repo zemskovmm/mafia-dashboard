@@ -382,6 +382,7 @@ const TenantGameTimelineScreen = ({
             ) : null}
             {(summaries ?? []).map((summary) => (
               <option key={summary.gameId} value={summary.gameId}>
+                {summary.practiceGame ? `${i18n.t("Practice")} · ` : ""}
                 {summary.name} ·{" "}
                 {summary.outcome === "red"
                   ? i18n.t("Citizens")

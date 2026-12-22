@@ -73,6 +73,7 @@ const Harness = ({
     onOpenAvailablePlayers={() => undefined}
     {...({
       showDevelopmentTools: onPopulateDevelopmentPlayers !== undefined,
+      practiceGame: onPopulateDevelopmentPlayers !== undefined,
       onPopulateDevelopmentPlayers,
     } as Record<string, unknown>)}
   />
@@ -1598,6 +1599,22 @@ describe("SetupWizard", () => {
     expect(screen.queryByRole("option", { name: "Virtual Casper" })).not.toBeInTheDocument();
   });
 
+  it("only allows generating a roster for practice games", async () => {
+    const generate = vi.fn();
+    const props = {
+      players: [],
+      onComplete: vi.fn(),
+      showDevelopmentTools: true,
+      onPopulateDevelopmentPlayers: generate,
+      onPracticeGameChange: vi.fn(),
+    };
+    const { rerender } = render(<SetupWizard {...props} />);
+    const button = screen.getByRole("button", { name: /development only.*generate/i });
+    expect(button).toBeDisabled();
+    rerender(<SetupWizard {...props} practiceGame />);
+    expect(button).toBeEnabled();
+  });
+
   it("keeps Casper selected when development players are generated", async () => {
     const user = userEvent.setup();
     const onSessionStateChange = vi.fn();
@@ -1606,6 +1623,7 @@ describe("SetupWizard", () => {
         players={[]}
         onComplete={vi.fn()}
         showDevelopmentTools
+        practiceGame
         onPopulateDevelopmentPlayers={() => Promise.resolve(availablePlayers)}
         onSessionStateChange={onSessionStateChange}
       />,
@@ -2161,6 +2179,7 @@ describe("SetupWizard", () => {
         players={availablePlayers}
         onComplete={() => undefined}
         showDevelopmentTools
+        practiceGame
         onPopulateDevelopmentPlayers={() => Promise.resolve(generated)}
         onSessionStateChange={onSessionStateChange}
         initialSessionState={partialRoleSession()}

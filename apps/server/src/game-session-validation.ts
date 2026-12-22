@@ -79,7 +79,9 @@ const notebook = z
  * the transport envelope and optional notebook shape, never game rules or replay.
  * Unrelated snapshot fields remain opaque and are preserved unchanged.
  */
-const snapshotObject = z.object({ notebook: notebook.optional() }).passthrough();
+const snapshotObject = z
+  .object({ notebook: notebook.optional(), practiceGame: z.boolean().optional() })
+  .passthrough();
 
 // Admission checks shape and size only: rule applicability, committee agreement
 // and the winner are browser-domain decisions. Do not trim accepted JSON.

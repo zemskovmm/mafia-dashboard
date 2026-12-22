@@ -6655,6 +6655,111 @@ describe("authoritative game session lifecycle", () => {
     });
   });
 
+  it("keeps dev-only availability separate from practice, including after reload", async () => {
+    const { SetupWizard } = await vi.importActual<typeof setupWizardModule>(
+      "./features/setup/SetupWizard.js",
+    );
+    vi.spyOn(setupWizardModule, "SetupWizard").mockImplementation(SetupWizard);
+    const user = userEvent.setup();
+    const dev = { ...player("Rehearsal host", hostPlayerId), devOnly: true };
+    api.listPlayers.mockResolvedValue([
+      ...assignedGame.players.map((seat) => player(playerLabel(seat), seat.id)),
+      dev,
+    ]);
+    const first = renderView(<App />);
+    const practice = () => screen.queryByRole("switch", { name: "Practice game" });
+    expect(practice()).toBeNull();
+    const privacy = screen.getByRole("button", { name: /private info/i });
+    for (let tap = 0; tap < 6; tap++) fireEvent.click(privacy);
+    const button = (name: string) => screen.getByRole("button", { name });
+    await user.click(button("Select available players"));
+    expect(screen.queryByText(dev.nickname)).toBeNull();
+    expect(screen.getByText("0 available · 10 registered")).toBeVisible();
+    await user.type(screen.getByRole("searchbox"), "rehearsal");
+    const show = screen.getByRole("switch", { name: "Show dev-only players" });
+    await user.click(show);
+    await user.click(button("Mark Rehearsal host available"));
+    expect(screen.getByText("1 available · 11 registered")).toBeVisible();
+    await user.click(show);
+    expect(screen.queryByText(dev.nickname)).toBeNull();
+    await user.click(show);
+    expect(button("Mark Rehearsal host unavailable")).toHaveAttribute("aria-pressed", "true");
+    await user.click(button("Close available players"));
+    expect(practice()).not.toBeChecked();
+    const host = () => screen.getByRole("combobox", { name: "Host player" });
+    await user.click(host());
+    expect(screen.queryByRole("option", { name: dev.nickname })).toBeNull();
+    await user.keyboard("{Escape}");
+    expect(api.createGameSession).not.toHaveBeenCalled();
+    await user.click(practice()!);
+    await user.click(host());
+    await user.click(screen.getByRole("option", { name: dev.nickname }));
+    expect(practice()).toBeDisabled();
+    await waitFor(() =>
+      expect(api.saveGameSession.mock.lastCall?.[1].state).toMatchObject({
+        practiceGame: true,
+        hostPlayerId,
+      }),
+    );
+    await user.click(button("Open developer menu"));
+    await user.click(button("Hide developer mode"));
+    expect(practice()).toBeNull();
+    expect(host()).toHaveValue(dev.nickname);
+    first.unmount();
+    window.localStorage.removeItem(`mafia-dashboard.available-player-ids.${testClub.id}`);
+    renderView(<App />);
+    await waitFor(() => expect(host()).toHaveValue(dev.nickname));
+    expect(screen.getByText(/Practice ·/)).toBeVisible();
+    expect(practice()).toBeNull();
+  });
+
+  it("resumes labelled practice games and starts the next setup as regular", async () => {
+    const { SetupWizard } = await vi.importActual<typeof setupWizardModule>(
+      "./features/setup/SetupWizard.js",
+    );
+    vi.spyOn(setupWizardModule, "SetupWizard").mockImplementation(SetupWizard);
+    const user = userEvent.setup();
+    const gameId = "00000000-0000-4000-8000-000000000075";
+    const summary = {
+      gameId,
+      name: "Atlas",
+      practiceGame: true,
+      revision: 1,
+      hostPlayerId,
+      phase: "players",
+      day: 0,
+      updatedAt: "2026-09-30T10:00:00.000Z",
+    };
+    api.listActiveGameSessions.mockResolvedValue([summary]);
+    api.getGameSession.mockResolvedValue({
+      ...remoteSession(gameId, "Atlas", "", 1, 0),
+      state: {
+        ...browserSessionState(""),
+        practiceGame: true,
+        hostPlayerId,
+        setup: {
+          step: "players",
+          hostPlayerId,
+          selectedPlayerIds: Array(10).fill(""),
+          setup: null,
+        },
+      },
+    });
+    render(<App />);
+    const button = (name: string) => screen.getByRole("button", { name });
+    await user.click(button("Open Manage menu"));
+    navigateMenu("Game & records");
+    expect(await screen.findByText("Practice · Atlas")).toBeVisible();
+    await user.click(button("Resume Practice · Atlas"));
+    const practice = () => screen.getByRole("switch", { name: "Practice game" });
+    await waitFor(() => expect(practice()).toBeChecked());
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    await user.click(button("Open Manage menu"));
+    await user.click(button("Start new game"));
+    await user.click(await screen.findByRole("button", { name: "Close available players" }));
+    expect(practice()).not.toBeChecked();
+  });
+
   it("restores real partial seats without browser availability and honors deliberate removals", async () => {
     const { SetupWizard: RealSetupWizard } = await vi.importActual<typeof setupWizardModule>(
       "./features/setup/SetupWizard.js",
@@ -9374,6 +9479,7 @@ describe("player workflows", () => {
     await user.click(screen.getByRole("button", { name: "Generate test players" }));
 
     await waitFor(() => expect(api.createPlayer).toHaveBeenCalledTimes(11));
+    expect(api.createPlayer.mock.calls.every(([input]) => input.devOnly === true)).toBe(true);
     expect(new Set(api.createPlayer.mock.calls.map(([input]) => input.nickname)).size).toBe(11);
   });
 

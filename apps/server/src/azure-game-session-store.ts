@@ -12,6 +12,7 @@ import {
   assertValidResultAdjudication,
   statisticsGame,
   GameSessionNotFoundError,
+  GameSessionOperationError,
   projectableResults,
   timelineAvailable,
   type CompletedGameSessionFilters,
@@ -97,6 +98,7 @@ interface Snapshot {
 }
 interface PlayerRow {
   readonly id: string;
+  readonly devOnly?: boolean;
   readonly retiredAt?: Date | null;
 }
 
@@ -113,6 +115,8 @@ const readSnapshot = async (
     !record(snapshot) ||
     !record(snapshot.session) ||
     !record(snapshot.session.state) ||
+    (snapshot.session.state.practiceGame !== undefined &&
+      typeof snapshot.session.state.practiceGame !== "boolean") ||
     (snapshot.session.results !== null && !record(snapshot.session.results)) ||
     !Array.isArray(snapshot.events) ||
     snapshot.formatVersion !== 1 ||
@@ -162,6 +166,7 @@ const summary = (snapshot: Snapshot, tournamentId: string | null): GameSessionSu
   const setup = record(state.setup) ? state.setup : null;
   return {
     gameId: session.gameId,
+    ...(state.practiceGame === true ? { practiceGame: true } : {}),
     tournamentId,
     name: session.name,
     revision: session.revision,
@@ -245,6 +250,11 @@ const eligiblePlayers = async (
     const player = await tx.get<PlayerRow>(`${clubPrefix(clubId)}player:${uuidKey(id)}`);
     if (!player || (player.retiredAt && (newSelection || refs.selected.has(id))))
       throw new InvalidGameIdentityError();
+    if (player.devOnly && state.practiceGame !== true)
+      throw new GameSessionOperationError(
+        "practice_required",
+        "Dev-only players require a practice game",
+      );
   }
 };
 const available = async (
@@ -306,7 +316,8 @@ const synchronize = async (
         : {}),
     });
   }
-  if (!projection || projection.outcome === "cancelled") return;
+  // Keep the game and participation intact, but never credit a practice result to profiles.
+  if (!projection || projection.outcome === "cancelled" || state.practiceGame === true) return;
   const common = {
     gameId,
     ...(projection.playedAt !== null ? { playedAt: new Date(projection.playedAt) } : {}),
@@ -357,6 +368,7 @@ export class AzureGameSessionStore {
         return storedWithTournament(tx, clubId, await readSnapshot(tx, row, clubId), true);
       }
       if (!(await tx.get(`${clubPrefix(clubId)}meta`))) throw new Error("Club does not exist");
+      if (input.state.practiceGame === true) await this.storage.requireManager(tx);
       await eligiblePlayers(tx, clubId, input.state, input.results, true);
       const gameId = randomUUID();
       const tournamentId =
@@ -402,6 +414,18 @@ export class AzureGameSessionStore {
       const row = await tx.get<GameRow>(key);
       if (!row) throw new GameSessionNotFoundError();
       const previous = await readSnapshot(tx, row, clubId);
+      const prior = previous.session.state;
+      if ((prior.practiceGame === true) !== (input.state.practiceGame === true)) {
+        // Never let an older client silently convert a rehearsal into a scored game.
+        if (
+          input.state.practiceGame === undefined ||
+          prior.game != null ||
+          prior.initialGame != null ||
+          row.status === "completed"
+        )
+          throw new GameSessionOperationError("practice_locked", "Practice status is locked");
+        await this.storage.requireManager(tx);
+      }
       await eligiblePlayers(tx, clubId, input.state, input.results, false);
       const updatedAt = new Date();
       const snapshot: Snapshot = {
@@ -518,12 +542,10 @@ export class AzureGameSessionStore {
       );
       const rows = await tx.list<GameRow>(`${clubPrefix(clubId)}game:`);
       const games = [];
-      for (const row of rows)
-        games.push(
-          statisticsGame(
-            await storedWithTournament(tx, clubId, await readSnapshot(tx, row, clubId)),
-          ),
-        );
+      for (const row of rows) {
+        const session = await storedWithTournament(tx, clubId, await readSnapshot(tx, row, clubId));
+        if (session.state.practiceGame !== true) games.push(statisticsGame(session));
+      }
       return {
         players: profiles
           .filter((p) => !p.retiredAt)
@@ -596,6 +618,7 @@ export class AzureGameSessionStore {
           continue;
         completed.push({
           gameId: snapshot.session.gameId,
+          ...(snapshot.session.state.practiceGame === true ? { practiceGame: true } : {}),
           name: snapshot.session.name,
           revision: snapshot.session.revision,
           tournamentId: await azureGameTournament(tx, clubId, row.gameId),

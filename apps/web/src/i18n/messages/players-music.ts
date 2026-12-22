@@ -39,6 +39,8 @@ const englishPlayersMusicMessages = {
   "Deletion protected guidance":
     "This player is selected in the current game and cannot be deleted.",
   "Nickname conflict": "That nickname already exists. Choose another nickname.",
+  "Active regular game":
+    "This player is in an active regular game. Finish it or remove them from setup before marking them Dev only.",
   "Manager email conflict": "That email is already assigned to another club manager.",
   "Club access email conflict":
     "That email is already assigned to another player with club access.",
@@ -67,6 +69,7 @@ const englishPlayersMusicMessages = {
   "Try another search": "Try another search.",
   "Player profiles": "Player profiles",
   "Player nickname aria": "{player} nickname",
+  "Dev only": "Dev only",
   "Player first name aria": "{player} first name",
   "Player last name aria": "{player} last name",
   "Player email aria": "{player} email",
@@ -187,6 +190,8 @@ const russianPlayersMusicMessages = {
     "Доступ руководителя остаётся привязанным к создателю клуба, а персональные данные профиля удаляются после отзыва согласия. Профиль игрока-владельца удалить нельзя.",
   "Deletion protected guidance": "Этот игрок выбран для текущей игры и не может быть удалён.",
   "Nickname conflict": "Такой псевдоним уже существует. Выберите другой псевдоним.",
+  "Active regular game":
+    "Игрок участвует в обычной игре. Завершите её или уберите игрока из состава перед отметкой «Только для тренировок».",
   "Manager email conflict": "Этот адрес электронной почты уже назначен другому руководителю клуба.",
   "Club access email conflict":
     "Этот адрес электронной почты уже назначен другому игроку с доступом к клубу.",
@@ -217,6 +222,7 @@ const russianPlayersMusicMessages = {
   "Try another search": "Попробуйте изменить запрос.",
   "Player profiles": "Профили игроков",
   "Player nickname aria": "{player} Псевдоним",
+  "Dev only": "Только для тренировок",
   "Player first name aria": "{player} Имя",
   "Player last name aria": "{player} Фамилия",
   "Player email aria": "{player} Электронная почта",

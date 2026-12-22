@@ -1,5 +1,9 @@
 import type { PlayerRoleIcons, PlayerRoleIconsInput } from "./player-role-icon-contracts.js";
 
+export class ActiveRegularGameError extends Error {
+  public readonly code = "active_regular_game";
+}
+
 export class ManagerLockedError extends Error {
   public readonly code = "manager_locked";
 
@@ -31,6 +35,7 @@ export type PlayerClubAccess = "none" | "user" | "manager";
 
 export interface PlayerProfileInput {
   readonly nickname: string;
+  readonly devOnly?: boolean;
   readonly consent: boolean;
   readonly firstName: string | null;
   readonly lastName: string | null;

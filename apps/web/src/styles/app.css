@@ -747,7 +747,7 @@ h2 {
   min-width: 0;
   margin-bottom: 0;
 }
-.casper-toggle {
+.setup-switch {
   position: relative;
   display: flex;
   align-items: center;
@@ -758,7 +758,7 @@ h2 {
   font-size: 0.85rem;
   cursor: pointer;
 }
-.casper-toggle input {
+.setup-switch input {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -768,15 +768,16 @@ h2 {
   border: 0;
   clip-path: inset(50%);
 }
-.casper-switch-track {
+.setup-switch-track {
   position: relative;
-  flex: 0 0 51px;
+  flex: none;
+  width: 51px;
   height: 31px;
   background: #636366;
   border-radius: 999px;
   transition: background-color 180ms ease;
 }
-.casper-switch-track::before {
+.setup-switch-track::before {
   position: absolute;
   top: 2px;
   left: 2px;
@@ -788,15 +789,18 @@ h2 {
   box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
   transition: transform 180ms ease;
 }
-.casper-toggle input:checked + .casper-switch-track {
+.setup-switch input:checked + .setup-switch-track {
   background: #34c759;
 }
-.casper-toggle input:checked + .casper-switch-track::before {
+.setup-switch input:checked + .setup-switch-track::before {
   transform: translateX(20px);
 }
+.setup-switch input:disabled + .setup-switch-track {
+  opacity: 0.65;
+}
 @media (prefers-reduced-motion: reduce) {
-  .casper-switch-track,
-  .casper-switch-track::before {
+  .setup-switch-track,
+  .setup-switch-track::before {
     transition: none;
   }
 }
@@ -944,9 +948,22 @@ h2 {
   height: 48px;
 }
 .availability-count {
+  justify-content: space-between;
   margin: 10px 0 0;
+}
+.availability-count,
+.practice-game-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
   color: var(--muted);
   font-size: 0.78rem;
+}
+.availability-count .setup-switch,
+.practice-game-controls .setup-switch {
+  max-width: 100%;
+  color: var(--text);
 }
 .availability-player-grid {
   display: grid;

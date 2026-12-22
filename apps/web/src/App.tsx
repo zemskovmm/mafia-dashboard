@@ -547,9 +547,14 @@ const ClubWorkspaceContent = ({
   const [tournamentId, setTournamentId] = useState<string | null>(() => sessionSync.tournamentId);
   const [tournamentValid, setTournamentValid] = useState(true);
   const [availabilityScreenOpen, setAvailabilityScreenOpen] = useState(false);
+  const [showDevPlayers, setShowDevPlayers] = useState(false);
+  const [practiceGame, setPracticeGame] = useState(initialState.practiceGame);
   const [sessionName, setSessionName] = useState(
     () => initialCurrent?.name ?? nextGameName(window.localStorage, new Date()),
   );
+  const gameLabel = (name: string, practice?: boolean) =>
+    practice ? `${timelineI18n.t("Practice")} · ${name}` : name;
+  const sessionLabel = gameLabel(sessionName, practiceGame);
   // The saved game can contain an open ballot; only the retained event head is canonical.
   const initialCanonicalGame = (() => {
     if (initialState.initialGame === null) return initialState.game;
@@ -864,7 +869,7 @@ const ClubWorkspaceContent = ({
     if (initialGame === null || headEventId === null) return undefined;
     try {
       return {
-        label: sessionName,
+        label: sessionLabel,
         frames: replayGameLog(initialGame, activeBranch).frames,
         headEventId,
       };
@@ -1043,6 +1048,7 @@ const ClubWorkspaceContent = ({
   const metadataBlocksCreation = sessionSync.current === null && sessionSync.hasPendingMetadata;
   useEffect(() => {
     const snapshot = {
+      ...(practiceGame === undefined ? {} : { practiceGame }),
       setup: setupSession,
       game,
       hostPlayerId,
@@ -1062,7 +1068,7 @@ const ClubWorkspaceContent = ({
         !sessionSync.isRemoved &&
         !metadataBlocksCreation &&
         setupSession !== null &&
-        (hasSetupProgress(setupSession) || tournamentId !== null)
+        (hasSetupProgress(setupSession) || tournamentId !== null || practiceGame)
       ) {
         sessionSync.beginCreation(sessionName, snapshot, finalResults, tournamentId ?? undefined);
         sessionRetry.requestAutoSync();
@@ -1082,6 +1088,7 @@ const ClubWorkspaceContent = ({
     log,
     metadataBlocksCreation,
     playlistId,
+    practiceGame,
     resetReturnEventId,
     sessionRetry,
     sessionName,
@@ -1294,6 +1301,7 @@ const ClubWorkspaceContent = ({
     sessionSync.enqueue(
       sessionName,
       {
+        ...(practiceGame === undefined ? {} : { practiceGame }),
         setup: setupSession,
         game,
         hostPlayerId,
@@ -1435,6 +1443,7 @@ const ClubWorkspaceContent = ({
                 batchId,
                 number: index + 1,
               }),
+              devOnly: true,
               consent: false,
               clubAccess: "none",
               firstName: null,
@@ -1445,6 +1454,8 @@ const ClubWorkspaceContent = ({
           ),
         );
       }
+      setShowDevPlayers(true);
+      setAvailablePlayerIds((current) => new Set([...current, ...created.map(({ id }) => id)]));
       return created;
     } catch (error) {
       reportError(error, { source: "api", context: "development-players.populate" });
@@ -1524,6 +1535,8 @@ const ClubWorkspaceContent = ({
       legacyLogRef.current = restored.legacyLog;
       setResetReturnEventId(restored.resetReturnEventId);
       setSetupSession(restored.setup);
+      setPracticeGame(restored.practiceGame);
+      setShowDevPlayers(false);
       setAvailablePlayerIds(
         (current) => new Set([...current, ...setupHumanPlayerIds(restored.setup)]),
       );
@@ -1578,6 +1591,8 @@ const ClubWorkspaceContent = ({
     setSessionName(nextGameName(window.localStorage, new Date()));
     setGame(null);
     setSetupSession(null);
+    setPracticeGame(undefined);
+    setShowDevPlayers(false);
     setTournamentId(null);
     setTournamentValid(true);
     setHostPlayerId(null);
@@ -1746,7 +1761,7 @@ const ClubWorkspaceContent = ({
     }
   };
 
-  const deletionProtectedPlayerIds = new Set([
+  const currentPlayerIds = new Set([
     ...(game === null
       ? (setupSession?.selectedPlayerIds.filter((playerId) => playerId !== "") ?? [])
       : game.players.map(({ id }) => id)),
@@ -1759,7 +1774,13 @@ const ClubWorkspaceContent = ({
         : [hostPlayerId]),
   ]);
   const humanPlayers = players.filter((player) => !isCasperPlayer(player));
-  const availablePlayersForSetup = humanPlayers.filter(({ id }) => availablePlayerIds.has(id));
+  const regularPlayers = humanPlayers.filter((player) => !player.devOnly);
+  const visibleRoster = showDevPlayers ? humanPlayers : regularPlayers;
+  const availablePlayersForSetup = humanPlayers.filter(
+    ({ id, devOnly }) =>
+      availablePlayerIds.has(id) &&
+      (!devOnly || (practiceGame && (showDevPlayers || currentPlayerIds.has(id)))),
+  );
 
   const persistenceSnapshot = sessionRetry.getSnapshot();
   const pendingChanges = sessionSync.pendingCount;
@@ -1849,7 +1870,9 @@ const ClubWorkspaceContent = ({
       : setupStep === "music"
         ? t("tableMusic")
         : availabilityScreenOpen
-          ? t("availableCount", { count: availablePlayersForSetup.length })
+          ? t("availableCount", {
+              count: visibleRoster.filter(({ id }) => availablePlayerIds.has(id)).length,
+            })
           : t("selectPlayers");
 
   const setPlayerPulse = useCallback((settings: PlayerPulseSettings) => {
@@ -2012,24 +2035,31 @@ const ClubWorkspaceContent = ({
       <AccountPlaylistPicker {...musicPickerProps} view="account" />
     </section>
   ) : null;
+  const ensureSetup = () => {
+    setSetupSession(
+      (current) =>
+        current ?? {
+          step: "players",
+          hostPlayerId: "",
+          selectedPlayerIds: Array.from({ length: 10 }, () => ""),
+          setup: null,
+          bestMoveEnabled: club.bestMoveEnabled,
+        },
+    );
+  };
+  const changePractice = (enabled: boolean) => {
+    if (!isManager || !devUnlocked || sessionSync.isRemoved || game !== null) return;
+    resumeRequestRef.current += 1;
+    setPracticeGame(enabled);
+    if (enabled) ensureSetup();
+  };
   const changeTournament = (next: string | null) => {
     if (sessionSync.isRemoved) return;
     resumeRequestRef.current += 1;
     try {
       if (sessionSync.current !== null) sessionSync.setTournament(next);
       setTournamentId(next);
-      if (next !== null && game === null) {
-        setSetupSession(
-          (current) =>
-            current ?? {
-              step: "players",
-              hostPlayerId: "",
-              selectedPlayerIds: Array.from({ length: 10 }, () => ""),
-              setup: null,
-              bestMoveEnabled: club.bestMoveEnabled,
-            },
-        );
-      }
+      if (next !== null && game === null) ensureSetup();
       if (sessionSync.current !== null) sessionRetry.retryNow();
       else sessionRetry.requestAutoSync();
     } catch (error) {
@@ -2079,7 +2109,7 @@ const ClubWorkspaceContent = ({
             >
               <div className="session-swipe-content">
                 <div>
-                  <strong>{session.name}</strong>
+                  <strong>{gameLabel(session.name, session.practiceGame)}</strong>
                   <span>
                     {t("activeSessionSummary", {
                       host:
@@ -2102,7 +2132,7 @@ const ClubWorkspaceContent = ({
                 >
                   {resumeGameId === session.gameId
                     ? t("resuming")
-                    : t("resumeSession", { name: session.name })}
+                    : t("resumeSession", { name: gameLabel(session.name, session.practiceGame) })}
                 </button>
                 <button
                   type="button"
@@ -2214,7 +2244,7 @@ const ClubWorkspaceContent = ({
               <p className="eyebrow">
                 {view === "players"
                   ? t("persistentPlayers")
-                  : t("gameSetupSession", { sessionName })}
+                  : t("gameSetupSession", { sessionName: sessionLabel })}
               </p>
               {view === "players" ? (
                 <button
@@ -2404,7 +2434,8 @@ const ClubWorkspaceContent = ({
             }
             setPlayerGateError(null);
             setActiveDrawer(null);
-            const openAvailablePlayers = availablePlayersForSetup.length < 10;
+            const openAvailablePlayers =
+              regularPlayers.filter(({ id }) => availablePlayerIds.has(id)).length < 10;
             if (hasCurrentGameState) startNewGame(openAvailablePlayers);
             else {
               resetLocalState();
@@ -2759,7 +2790,7 @@ const ClubWorkspaceContent = ({
         <NotebookImportScreen
           key={club.id}
           clubId={club.id}
-          players={players}
+          players={regularPlayers}
           onBack={() => setView(viewBeforeImportRef.current)}
           onSaved={() => setStatisticsAssignmentRevision((revision) => revision + 1)}
         />
@@ -2782,12 +2813,14 @@ const ClubWorkspaceContent = ({
             onCreate={createProfile}
             onUpdate={updateProfile}
             onDelete={deleteProfile}
-            deletionProtectedPlayerIds={deletionProtectedPlayerIds}
+            deletionProtectedPlayerIds={currentPlayerIds}
           />
         </>
       ) : game === null && availabilityScreenOpen ? (
         <AvailablePlayersScreen
-          players={players}
+          players={visibleRoster}
+          showDevPlayers={showDevPlayers}
+          onShowDevPlayersChange={isManager ? setShowDevPlayers : undefined}
           availablePlayerIds={availablePlayerIds}
           onAvailabilityChange={updatePlayerAvailability}
           onClose={() => setAvailabilityScreenOpen(false)}
@@ -2800,6 +2833,8 @@ const ClubWorkspaceContent = ({
             players={availablePlayersForSetup}
             playersLoading={!playersLoaded}
             bestMoveEnabled={setupSession?.bestMoveEnabled ?? club.bestMoveEnabled}
+            practiceGame={practiceGame ?? false}
+            onPracticeGameChange={changePractice}
             showDevelopmentTools={isManager && devUnlocked}
             previewUndealtRoles={isManager && devUnlocked && previewUndealtRoles}
             onPopulateDevelopmentPlayers={populateDevelopmentPlayers}
@@ -2882,7 +2917,7 @@ const ClubWorkspaceContent = ({
             displayedPresentationFrames,
             previewGame ?? game,
           )}
-          gameName={sessionName}
+          gameName={sessionLabel}
           hostName={
             hostPlayerId === null
               ? t("host")

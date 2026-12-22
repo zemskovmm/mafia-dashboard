@@ -71,6 +71,18 @@ const canonicalSession = (
 };
 
 describe("GameTimelineScreen", () => {
+  it("labels a completed practice game without changing its name", async () => {
+    const summary = {
+      ...completedSummary("00000000-0000-4000-8000-000000000701", "Atlas"),
+      practiceGame: true,
+    };
+    const loaders = { listCompleted: async () => [summary], getSession: vi.fn() };
+    render(<GameTimelineScreen clubId="club" onBack={vi.fn()} loaders={loaders} />);
+    expect(
+      await screen.findByRole("option", { name: "Practice · Atlas · Citizens" }),
+    ).toBeInTheDocument();
+  });
+
   it("ignores a held initial target after a different statistics target is opened", async () => {
     const first = completedSummary("00000000-0000-4000-8000-000000000701", "Old target");
     const second = completedSummary("00000000-0000-4000-8000-000000000702", "Latest target");

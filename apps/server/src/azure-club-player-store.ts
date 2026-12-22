@@ -3,6 +3,7 @@ import type { AppUser } from "./google-auth.js";
 import type { Club, ClubInput, ClubRole } from "./club-store.js";
 import type { PlayerProfile, PlayerProfileInput, PlayerClubAccess } from "./player-store.js";
 import {
+  ActiveRegularGameError,
   ClubAccessConsentRequiredError,
   ManagerLockedError,
   OwnerProfileForbiddenError,
@@ -44,6 +45,7 @@ interface MemberRow {
 }
 interface PlayerRow extends PlayerRoleIconRow {
   id: string;
+  devOnly?: boolean;
   nickname?: string;
   firstName?: string;
   lastName?: string;
@@ -482,6 +484,31 @@ const statisticsFor = (results: readonly ResultRow[]) => {
   };
 };
 
+const inActiveGame = async (
+  tx: AzureTransaction,
+  clubId: string,
+  playerId: string,
+  scope: "regular" | "all",
+) => {
+  const games = await tx.list<{
+    status: string;
+    blobName: string;
+    blobSha256: string;
+    blobLength: number;
+  }>(`${clubPrefix(clubId)}game:`);
+  for (const game of games) {
+    if (game.status !== "active") continue;
+    const snapshot = await tx.readBlob<{ session: { state: { practiceGame?: boolean } } }>(
+      blobReference(game)!,
+    );
+    if (scope === "regular" && snapshot.session.state.practiceGame === true) continue;
+    for (const id of inspectGameIdentities(snapshot.session.state, null).all) {
+      if (uuidKey(id) === uuidKey(playerId)) return true;
+    }
+  }
+  return false;
+};
+
 export class AzurePlayerStore {
   public constructor(private readonly storage: AzureStorage) {}
   public async initialize(): Promise<void> {
@@ -512,6 +539,7 @@ export class AzurePlayerStore {
         return {
           id: row.id,
           nickname: row.nickname!,
+          devOnly: row.devOnly ?? false,
           roleIcons: playerRoleIconSelectors(row),
           roleIconsVersion: row.roleIconsVersion ?? null,
           firstName: row.firstName ?? null,
@@ -569,6 +597,7 @@ export class AzurePlayerStore {
       const row: PlayerRow = {
         id,
         ...(await savePlayerRoleIcons(tx, {}, icons, input.consent, clubId, id)),
+        devOnly: input.devOnly ?? false,
         nickname: input.nickname.trim(),
         firstName: optional(input.firstName),
         lastName: optional(input.lastName),
@@ -606,6 +635,12 @@ export class AzurePlayerStore {
       const access = input.clubAccess ?? "none";
       if (locked && existing.userId !== actorUserId) throw new OwnerProfileForbiddenError();
       if (locked && access !== "manager") throw new ManagerLockedError();
+      if (
+        input.devOnly &&
+        !existing.devOnly &&
+        (await inActiveGame(tx, clubId, existing.id, "regular"))
+      )
+        throw new ActiveRegularGameError();
       if (access !== "none" && !input.consent && !locked)
         throw new ClubAccessConsentRequiredError();
       const linked = locked ? existing.userId : (await matchingUser(tx, input.email, access))?.id;
@@ -628,6 +663,7 @@ export class AzurePlayerStore {
       await tx.set(playerKey(clubId, id), {
         id: existing.id,
         ...(await savePlayerRoleIcons(tx, existing, icons, input.consent, clubId, id)),
+        devOnly: input.devOnly ?? existing.devOnly ?? false,
         nickname: input.nickname.trim(),
         firstName: optional(input.firstName),
         lastName: optional(input.lastName),
@@ -654,22 +690,7 @@ export class AzurePlayerStore {
       if (!row || row.retiredAt) return "not_found" as const;
       if (ownerLocked(row, await tx.get<ClubRow>(clubKey(clubId))))
         return "manager_locked" as const;
-      const games = await tx.list<{
-        status: string;
-        blobName: string;
-        blobSha256: string;
-        blobLength: number;
-      }>(`${clubPrefix(clubId)}game:`);
-      for (const game of games) {
-        if (game.status !== "active") continue;
-        const snapshot = await tx.readBlob<{ session: { state: unknown } }>(blobReference(game)!);
-        if (
-          [...inspectGameIdentities(snapshot.session.state, null).all].some(
-            (referenceId) => uuidKey(referenceId) === uuidKey(row.id),
-          )
-        )
-          return "active_game" as const;
-      }
+      if (await inActiveGame(tx, clubId, row.id, "all")) return "active_game" as const;
       if (row.userId) await updateLinkedMember(tx, clubId, row.id, row.userId, undefined, "none");
       await tx.delete(nicknameKey(clubId, row.nickname!));
       const iconRef = playerRoleIconReference(row);

@@ -38,6 +38,7 @@ interface PlayerStatistics {
 
 export interface PlayerProfile {
   readonly id: string;
+  readonly devOnly?: boolean;
   readonly roleIcons?: PlayerRoleIcons;
   readonly roleIconsVersion?: string | null;
   readonly nickname: string;
@@ -93,7 +94,10 @@ export interface ClubDeletionResult {
   readonly physicalCleanup: "not_guaranteed";
 }
 
-export type PlayerProfileInput = { readonly roleIcons?: PlayerRoleIconsInput } & (
+export type PlayerProfileInput = {
+  readonly devOnly?: boolean;
+  readonly roleIcons?: PlayerRoleIconsInput;
+} & (
   | {
       readonly nickname: string;
       readonly consent: false;
@@ -146,6 +150,7 @@ export interface FinalGameResults {
 }
 
 export interface GameSessionState extends Readonly<Record<string, unknown>> {
+  readonly practiceGame?: boolean;
   readonly setup: unknown | null;
   readonly game: unknown | null;
   readonly hostPlayerId: string | null;
@@ -182,6 +187,7 @@ export interface GameSessionCreation {
 
 export interface ActiveGameSessionSummary {
   readonly gameId: string;
+  readonly practiceGame?: boolean;
   readonly tournamentId?: string | null;
   readonly name: string;
   readonly revision: number;
@@ -206,6 +212,7 @@ export interface RemoteGameSession {
 
 export interface CompletedGameSessionSummary {
   readonly gameId: string;
+  readonly practiceGame?: boolean;
   readonly tournamentId?: string | null;
   readonly name: string;
   readonly revision: number;
@@ -603,6 +610,7 @@ export const saveGameSessionOperation = async (
       name: operation.name,
       mutationId: operation.mutationId,
       state: {
+        practiceGame: state.practiceGame,
         setup: state.setup,
         game: state.game,
         hostPlayerId: state.hostPlayerId,

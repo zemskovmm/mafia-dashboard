@@ -47,6 +47,8 @@ interface SetupWizardProps {
   readonly initialSessionState?: SetupWizardSessionState | null;
   readonly onSessionStateChange?: (state: SetupWizardSessionState) => void;
   readonly showDevelopmentTools?: boolean;
+  readonly practiceGame?: boolean;
+  readonly onPracticeGameChange?: (enabled: boolean) => void;
   readonly showTutorialHelp?: boolean;
   /** Caller owns the manager/unlocked/enabled Dev gate. Presentation only. */
   readonly previewUndealtRoles?: boolean;
@@ -356,6 +358,8 @@ export const SetupWizard = ({
   initialSessionState = null,
   onSessionStateChange,
   showDevelopmentTools = false,
+  practiceGame = false,
+  onPracticeGameChange,
   showTutorialHelp = true,
   previewUndealtRoles = false,
   onPopulateDevelopmentPlayers,
@@ -592,11 +596,12 @@ export const SetupWizard = ({
       ...availablePlayers.filter((player) => !isCasperPlayer(player)),
       ...developmentPlayers.filter(
         (player) =>
+          practiceGame &&
           !isCasperPlayer(player) &&
           !availablePlayers.some((available) => available.id === player.id),
       ),
     ],
-    [availablePlayers, developmentPlayers],
+    [availablePlayers, developmentPlayers, practiceGame],
   );
 
   useEffect(() => {
@@ -647,6 +652,9 @@ export const SetupWizard = ({
     players.some(({ seat }) => seat === index + 1) ? [] : [index + 1],
   );
   const selectedIds = [hostPlayerId, ...selectedPlayerIds];
+  const practiceRequired = selectablePlayers.some(
+    ({ id, devOnly }) => devOnly && selectedIds.includes(id),
+  );
   const duplicateSeats = players
     .filter(({ id }) => selectedIds.indexOf(id) !== selectedIds.lastIndexOf(id))
     .map(({ seat }) => seat);
@@ -986,7 +994,7 @@ export const SetupWizard = ({
           <header className="player-setup-heading">
             <h1>{t("setup.selectPlayers")}</h1>
             <div className="player-setup-controls">
-              <label className="casper-toggle">
+              <label className="setup-switch casper-toggle">
                 <span>{t("setup.includeCasper")}</span>
                 <input
                   type="checkbox"
@@ -999,7 +1007,7 @@ export const SetupWizard = ({
                     )
                   }
                 />
-                <span className="casper-switch-track" aria-hidden="true" />
+                <span className="setup-switch-track" aria-hidden="true" />
               </label>
               <SetupTournamentFieldsContext.Provider value={tournamentFieldsTarget}>
                 {tournamentControl}
@@ -1011,12 +1019,31 @@ export const SetupWizard = ({
               {t("setup.playerGuidance", { count: humanSeatCount + 1 })}
             </p>
           ) : null}
+          {showDevelopmentTools && onPracticeGameChange ? (
+            <div className="practice-game-controls">
+              <label className="setup-switch">
+                {t("setup.practiceGame")}
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={practiceGame}
+                  disabled={playersLoading || populatingPlayers || practiceRequired}
+                  aria-describedby="practice-game-help"
+                  onChange={(event) => onPracticeGameChange(event.currentTarget.checked)}
+                />
+                <span className="setup-switch-track" aria-hidden="true" />
+              </label>
+              <span id="practice-game-help">
+                {t(practiceRequired ? "setup.practiceRequired" : "setup.practiceHelp")}
+              </span>
+            </div>
+          ) : null}
           {showDevelopmentTools && onPopulateDevelopmentPlayers !== undefined ? (
             <div className="development-player-tools">
               <strong>{t("setup.devOnly")}</strong>
               <button
                 type="button"
-                disabled={populatingPlayers}
+                disabled={!practiceGame || populatingPlayers}
                 onClick={() => {
                   setDevelopmentError(false);
                   setPopulatingPlayers(true);

@@ -27,6 +27,7 @@ interface PlayersScreenProps {
 
 interface ProfileDraft {
   readonly nickname: string;
+  readonly devOnly: boolean;
   readonly consent: boolean;
   readonly clubAccess: "none" | "user" | "manager";
   readonly firstName: string;
@@ -37,6 +38,7 @@ interface ProfileDraft {
 
 const emptyDraft: ProfileDraft = {
   nickname: "",
+  devOnly: false,
   consent: false,
   clubAccess: "none",
   firstName: "",
@@ -46,6 +48,7 @@ const emptyDraft: ProfileDraft = {
 
 const draftFromPlayer = (player: PlayerProfile): ProfileDraft => ({
   nickname: player.nickname,
+  devOnly: player.devOnly ?? false,
   consent: player.consent,
   clubAccess: player.clubAccess,
   firstName: player.firstName ?? "",
@@ -65,11 +68,12 @@ const withoutUploadedIcons = (
   return Object.keys(result).length ? result : undefined;
 };
 
-const toInput = (draft: ProfileDraft): PlayerProfileInput => {
+const toInput = (draft: ProfileDraft, wasDevOnly = false): PlayerProfileInput => {
   const roleIcons = draft.consent
     ? draft.roleIcons
     : withoutUploadedIcons(undefined, draft.roleIcons);
   return {
+    ...(draft.devOnly !== wasDevOnly ? { devOnly: draft.devOnly } : {}),
     ...(roleIcons && Object.keys(roleIcons).length ? { roleIcons } : {}),
     ...(draft.consent
       ? {
@@ -97,6 +101,9 @@ type PlayersMusicTranslate = (
 ) => string;
 
 const errorMessage = (t: PlayersMusicTranslate, error: unknown): string => {
+  if (error instanceof ApiError && error.code === "active_regular_game") {
+    return t("Active regular game");
+  }
   if (error instanceof ApiError && error.code === "nickname_conflict") {
     return t("Nickname conflict");
   }
@@ -169,6 +176,19 @@ const ProfileFields = ({
             }
           />
           {t("Agree for data processing")}
+        </span>
+      </label>
+      <label className="player-toggle-field" htmlFor={`${idPrefix}-dev-only`}>
+        <span className="player-toggle-control">
+          <input
+            id={`${idPrefix}-dev-only`}
+            aria-label={`${labelPrefix} ${t("Dev only")}`}
+            type="checkbox"
+            checked={draft.devOnly}
+            disabled={busy}
+            onChange={(event) => update({ devOnly: event.currentTarget.checked })}
+          />
+          {t("Dev only")}
         </span>
       </label>
       <label htmlFor={`${idPrefix}-club-access`}>
@@ -337,7 +357,7 @@ const PlayerCard = ({
           event.preventDefault();
           setError(null);
           setSaving(true);
-          void onUpdate(player.id, toInput(draft))
+          void onUpdate(player.id, toInput(draft, player.devOnly))
             .catch((reason: unknown) => {
               reportError(reason, { source: "api", context: "players.update" });
               setError(errorMessage(t, reason));

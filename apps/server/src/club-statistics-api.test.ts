@@ -19,6 +19,161 @@ describe("Azure statistics HTTP", () => {
     await fixture?.close();
   });
 
+  it("keeps dev-only status explicit across profile edits and reloads", async () => {
+    const { app } = fixture;
+    const headers = { "x-club-id": await fixture.createClub() };
+    const url = "/api/players";
+    const payload = { nickname: "Dev test", consent: false };
+    const created = await app.inject({ method: "POST", url, headers, payload });
+    expect(created.statusCode).toBe(201);
+    const id = created.json().player.id;
+    const update = (changes: object) =>
+      app.inject({
+        method: "PUT",
+        url: `${url}/${id}`,
+        headers,
+        payload: { ...payload, ...changes },
+      });
+    expect(created.json().player.devOnly).not.toBe(true);
+    expect((await update({ devOnly: true })).statusCode).toBe(200);
+    expect((await update({ nickname: "Renamed" })).statusCode).toBe(200);
+    const list = await app.inject({ url, headers });
+    expect(list.json().players).toContainEqual(expect.objectContaining({ id, devOnly: true }));
+    expect((await update({ devOnly: "false" })).statusCode).toBe(400);
+    expect((await update({ devOnly: false })).json().player.devOnly).toBe(false);
+    const active = await app.inject({
+      method: "POST",
+      url: "/api/game-sessions",
+      headers,
+      payload: {
+        name: "Active",
+        creationId: randomUUID(),
+        state: { hostPlayerId: id },
+        results: null,
+      },
+    });
+    expect(active.statusCode).toBe(201);
+    expect((await update({ devOnly: true })).json()).toEqual({ error: "active_regular_game" });
+    expect((await update({ nickname: "Regular" })).json().player.devOnly).toBe(false);
+  });
+
+  it("requires practice for dev-only hosts and seats on creation, save and notebook import", async () => {
+    const { app } = fixture;
+    const headers = { "x-club-id": await fixture.createClub() };
+    const player = await app.inject({
+      method: "POST",
+      url: "/api/players",
+      headers,
+      payload: { nickname: "Test", consent: false, devOnly: true },
+    });
+    expect(player.statusCode).toBe(201);
+    const id = player.json().player.id.toUpperCase();
+    const url = "/api/game-sessions";
+    const create = (state: object, results: object | null = null) =>
+      app.inject({
+        method: "POST",
+        url,
+        headers,
+        payload: { creationId: randomUUID(), name: "Setup", state, results },
+      });
+    const setup = { selectedPlayerIds: [id] };
+    expect((await create({ hostPlayerId: id })).statusCode).toBe(409);
+    expect((await create({ setup })).statusCode).toBe(409);
+    expect((await create({}, { players: [{ playerId: id }] })).statusCode).toBe(409);
+    expect((await create({ practiceGame: "true" })).statusCode).toBe(400);
+    const regular = await create({ setup: {} });
+    const save = (state: object) =>
+      app.inject({
+        method: "PUT",
+        url: `${url}/${regular.json().gameId}`,
+        headers,
+        payload: { mutationId: randomUUID(), name: "Setup", state, results: null },
+      });
+    expect((await save({ setup })).statusCode).toBe(409);
+    expect((await save({ setup, practiceGame: true })).statusCode).toBe(200);
+    expect((await save({ setup, practiceGame: false })).statusCode).toBe(409);
+    expect((await save({ setup: {}, practiceGame: false })).statusCode).toBe(200);
+    expect((await create({ practiceGame: true, hostPlayerId: id })).statusCode).toBe(201);
+    expect(
+      (await save({ practiceGame: true, game: { players: [{ id, seat: 1 }] } })).statusCode,
+    ).toBe(200);
+    expect((await save({ practiceGame: false, game: {} })).statusCode).toBe(409);
+  });
+
+  it("retains practice history without changing profiles, ratings or tournament results", async () => {
+    const { app } = fixture;
+    const headers = { "x-club-id": await fixture.createClub() };
+    const get = async (url: string) => {
+      const response = await app.inject({ url, headers });
+      expect(response.statusCode, response.body).toBe(200);
+      return response.json();
+    };
+    const ids: string[] = [];
+    for (let i = 0; i < 11; i++) {
+      const response = await app.inject({
+        method: "POST",
+        url: "/api/players",
+        headers,
+        payload: { nickname: `Player ${i}`, consent: false },
+      });
+      ids.push(response.json().player.id);
+    }
+    const event = await app.inject({
+      method: "POST",
+      url: "/api/tournaments",
+      headers,
+      payload: { name: "Cup" },
+    });
+    const tournamentId = event.json().tournament.id;
+    const totals = () =>
+      Promise.all(
+        [
+          "/api/players",
+          "/api/statistics",
+          `/api/statistics/players/${ids[0]}`,
+          `/api/statistics?tournamentId=${tournamentId}`,
+        ].map(get),
+      );
+    const before = await totals();
+    const url = "/api/game-sessions";
+    const state = { practiceGame: true, hostPlayerId: ids[10] };
+    const payload = {
+      name: "Rehearsal",
+      creationId: randomUUID(),
+      tournamentId,
+      state,
+      results: null,
+    };
+    const create = () => app.inject({ method: "POST", url, headers, payload });
+    const created = await create();
+    const gameId = created.json().gameId;
+    expect((await create()).json()).toMatchObject({ gameId, duplicate: true, state });
+    expect((await get(url)).sessions).toMatchObject([{ gameId, practiceGame: true }]);
+    expect((await get(`${url}/${gameId}`)).session.state).toEqual(state);
+    const template = statisticsGame(1);
+    const results = {
+      hostPlayerId: ids[10],
+      playedAt: template.playedAt,
+      outcome: "red",
+      winner: "red",
+      players: template.participants!.map((p, index) => ({ ...p, playerId: ids[index] })),
+    };
+    const save = (next: object) =>
+      app.inject({
+        method: "PUT",
+        url: `${url}/${gameId}`,
+        headers,
+        payload: { name: payload.name, mutationId: randomUUID(), state: next, results },
+      });
+    expect((await save(state)).statusCode).toBe(200);
+    expect((await get(`${url}?status=completed`)).sessions).toMatchObject([
+      { gameId, practiceGame: true, outcome: "red" },
+    ]);
+    expect((await save({ practiceGame: false })).statusCode).toBe(409);
+    expect((await save({})).statusCode).toBe(409);
+    expect(await totals()).toEqual(before);
+  }, 30_000);
+
   it.each([
     { mixedCase: false, independentRosterCase: false },
     { mixedCase: true, independentRosterCase: false },
@@ -384,6 +539,18 @@ describe("Azure statistics HTTP", () => {
     expect(profile.statusCode, profile.body).toBe(201);
     await stores.clubs.claimClubAccess(member.id, member.email);
     fixture.setActor(member);
+    const practice = await app.inject({
+      method: "POST",
+      url: "/api/game-sessions",
+      headers,
+      payload: {
+        name: "Practice",
+        creationId: randomUUID(),
+        state: { practiceGame: true },
+        results: null,
+      },
+    });
+    expect(practice.statusCode).toBe(403);
     const regular = await app.inject({ url: "/api/statistics", headers });
     expect(regular.statusCode, regular.body).toBe(200);
     expect(regular.body).not.toContain(member.email);

@@ -44,6 +44,7 @@ export interface StoredGameSession {
 }
 export interface GameSessionSummary {
   readonly gameId: string;
+  readonly practiceGame?: boolean;
   readonly tournamentId?: string | null;
   readonly name: string;
   readonly revision: number;
@@ -60,6 +61,7 @@ export interface CompletedGameSessionFilters {
 }
 export interface CompletedGameSessionSummary {
   readonly gameId: string;
+  readonly practiceGame?: boolean;
   readonly tournamentId?: string | null;
   readonly name: string;
   readonly revision: number;

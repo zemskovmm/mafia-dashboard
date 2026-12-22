@@ -962,6 +962,23 @@ describe("statistics and tournament API client", () => {
 });
 
 describe("game-session record client", () => {
+  it("carries the practice flag through later snapshot saves", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(remote)));
+    vi.stubGlobal("fetch", fetchMock);
+    await saveGameSessionOperation(
+      gameId,
+      {
+        kind: "snapshot",
+        name: "Table A",
+        mutationId,
+        state: { ...state, practiceGame: true },
+        results: null,
+      },
+      clubId,
+    );
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body).state.practiceGame).toBe(true);
+  });
+
   it("creates with a stable creation ID and no client game GUID", async () => {
     const fetchMock = vi
       .fn()

@@ -49,6 +49,32 @@ const profile = (overrides: Partial<PlayerProfile> = {}): PlayerProfile => ({
   ...overrides,
 });
 
+it("marks and unmarks a dev-only player independently of consent", async () => {
+  const user = userEvent.setup();
+  const onUpdate = vi.fn().mockResolvedValue(undefined);
+  const player = profile({ consent: false, firstName: null, lastName: null, email: null });
+  const editor = (devOnly?: boolean) => (
+    <PlayersScreen
+      players={[devOnly ? { ...player, devOnly } : player]}
+      onCreate={vi.fn()}
+      onUpdate={onUpdate}
+    />
+  );
+  const { rerender } = render(editor());
+  const checkbox = () => screen.getByRole("checkbox", { name: "Alpha Dev only" });
+  expect(checkbox()).not.toBeChecked();
+  for (const devOnly of [true, false]) {
+    await user.click(checkbox());
+    await user.click(screen.getByRole("button", { name: "Save Alpha" }));
+    expect(onUpdate).toHaveBeenLastCalledWith(
+      player.id,
+      expect.objectContaining({ consent: false, devOnly }),
+    );
+    rerender(editor(devOnly));
+    expect(checkbox()).toHaveProperty("checked", devOnly);
+  }
+});
+
 describe("PlayersScreen role icons", () => {
   it.each(["read", "decode", "selection"] as const)(
     "invalidates a same-player refreshed profile during %s without saving obsolete artwork",

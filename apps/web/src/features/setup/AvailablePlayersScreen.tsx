@@ -8,6 +8,8 @@ import { gameMessages } from "../../i18n/messages/game.js";
 
 interface AvailablePlayersScreenProps {
   readonly players: readonly PlayerProfile[];
+  readonly showDevPlayers?: boolean;
+  readonly onShowDevPlayersChange?: (show: boolean) => void;
   readonly availablePlayerIds: ReadonlySet<string>;
   readonly onAvailabilityChange: (playerId: string, available: boolean) => void;
   readonly onClose: () => void;
@@ -27,6 +29,8 @@ const PersonIcon = ({ available }: Readonly<{ available: boolean }>) => (
 
 export const AvailablePlayersScreen = ({
   players,
+  showDevPlayers = false,
+  onShowDevPlayersChange,
   availablePlayerIds,
   onAvailabilityChange,
   onClose,
@@ -72,9 +76,23 @@ export const AvailablePlayersScreen = ({
           />
         </label>
 
-        <p className="availability-count">
-          {t("available.count", { available: availableCount, registered: humanPlayers.length })}
-        </p>
+        <div className="availability-count">
+          <span>
+            {t("available.count", { available: availableCount, registered: humanPlayers.length })}
+          </span>
+          {onShowDevPlayersChange && (
+            <label className="setup-switch">
+              {t("available.showDevPlayers")}
+              <input
+                type="checkbox"
+                role="switch"
+                checked={showDevPlayers}
+                onChange={(event) => onShowDevPlayersChange(event.currentTarget.checked)}
+              />
+              <span className="setup-switch-track" aria-hidden="true" />
+            </label>
+          )}
+        </div>
 
         {visiblePlayers.length === 0 ? (
           <div className="availability-empty">{t("available.empty")}</div>
@@ -107,6 +125,7 @@ export const AvailablePlayersScreen = ({
                   <PersonIcon available={available} />
                   <span className="seat-name">{player.nickname}</span>
                   <span className="state-badge">
+                    {player.devOnly ? `${t("available.practice")} · ` : ""}
                     {t(available ? "available.selected" : "available.tapToSelect")}
                   </span>
                 </button>

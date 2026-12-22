@@ -593,7 +593,10 @@ export class AzureStorage {
       work,
     );
   }
-  private async authorize(tx: AzureTransaction): Promise<void> {
+  async requireManager(tx: AzureTransaction): Promise<void> {
+    await this.authorize(tx, true);
+  }
+  private async authorize(tx: AzureTransaction, requireManager = false): Promise<void> {
     const actor = this.authorization.getStore();
     if (actor === undefined) return;
     const prefix = `club:${actor.clubId}:`;
@@ -604,7 +607,8 @@ export class AzureStorage {
       throw new StorageAccessError();
     const member = await tx.get<{ role: string }>(`${prefix}member:${actor.userId}`);
     if (member === undefined) throw new StorageAccessError();
-    if (actor.manager && member.role !== "manager") throw new StorageAccessError(true);
+    if ((actor.manager || requireManager) && member.role !== "manager")
+      throw new StorageAccessError(true);
   }
   private async stable<T>(
     writable: boolean,

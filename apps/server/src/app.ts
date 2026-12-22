@@ -15,6 +15,7 @@ import {
   publicHistoryValidationIssue,
 } from "./game-session-validation.js";
 import {
+  ActiveRegularGameError,
   ClubAccessConsentRequiredError,
   ManagerLockedError,
   OwnerProfileForbiddenError,
@@ -90,6 +91,7 @@ const createClubBody = clubBody.extend({
 });
 const noConsentPlayerBody = z
   .object({
+    devOnly: z.boolean().optional(),
     roleIcons: playerRoleIconsInputSchema.optional(),
     nickname,
     consent: z.literal(false),
@@ -101,6 +103,7 @@ const noConsentPlayerBody = z
   .strict();
 const consentedPlayerBody = z
   .object({
+    devOnly: z.boolean().optional(),
     roleIcons: playerRoleIconsInputSchema.optional(),
     nickname,
     consent: z.literal(true),
@@ -112,6 +115,7 @@ const consentedPlayerBody = z
   .strict();
 const linkedManagerConsentWithdrawalBody = z
   .object({
+    devOnly: z.boolean().optional(),
     roleIcons: playerRoleIconsInputSchema.optional(),
     nickname,
     consent: z.literal(false),
@@ -743,6 +747,9 @@ export const buildApp = async ({
         error instanceof PlayerRoleIconValidationError
       ) {
         return reply.code(400).send({ error: error.code });
+      }
+      if (error instanceof ActiveRegularGameError) {
+        return reply.code(409).send({ error: error.code });
       }
       if (error instanceof ManagerLockedError) {
         return reply.code(409).send({ error: "manager_locked" });

@@ -202,6 +202,7 @@ export const isCurrentGameSessionState = (value: unknown): value is CurrentGameS
     "resetReturnEventId",
     "legacyLog",
   ].every((field) => Object.hasOwn(value, field)) &&
+  (value.practiceGame === undefined || typeof value.practiceGame === "boolean") &&
   (value.setup === null ||
     (isRecord(value.setup) &&
       (value.setup.step === "players" ||

@@ -4,6 +4,12 @@ const englishGameMessages = {
   "player.anonymous": "Anonymous player",
   "available.close": "Close available players",
   "available.count": "{available} available · {registered} registered",
+  "available.showDevPlayers": "Show dev-only players",
+  "available.practice": "Practice",
+  "setup.practiceGame": "Practice game",
+  "setup.practiceHelp":
+    "Saved in history. Doesn’t count toward statistics, ratings or tournaments.",
+  "setup.practiceRequired": "Remove dev-only players from the host and seats to turn practice off.",
   "available.empty": "No matching players",
   "available.gameSetup": "Game setup",
   "available.heading": "Available players",
@@ -192,6 +198,13 @@ const russianGameMessages = {
   "player.anonymous": "Анонимный игрок",
   "available.close": "Закрыть список доступных игроков",
   "available.count": "Доступно: {available} · всего зарегистрировано: {registered}",
+  "available.showDevPlayers": "Показать тестовых игроков",
+  "available.practice": "Тренировка",
+  "setup.practiceGame": "Тренировочная игра",
+  "setup.practiceHelp":
+    "Сохраняется в истории, но не учитывается в статистике, рейтинге и турнирах.",
+  "setup.practiceRequired":
+    "Чтобы выключить тренировку, уберите тестовых игроков с мест и из поля ведущего.",
   "available.empty": "Игроки не найдены",
   "available.gameSetup": "Настройка игры",
   "available.heading": "Доступные игроки",
