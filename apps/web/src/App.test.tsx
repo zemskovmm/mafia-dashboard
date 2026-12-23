@@ -8764,6 +8764,18 @@ describe("authoritative game session lifecycle", () => {
   );
 
   it("keeps a rejected completion local and uploads exactly once after Save is pressed", async () => {
+    // Let React render the empty outbox before the finished table resets.
+    const cleared = deferred<void>();
+    const resume = deferred<void>();
+    const clear = GameSessionOutbox.prototype.clear;
+    vi.spyOn(GameSessionOutbox.prototype, "clear").mockImplementationOnce(async function (
+      this: GameSessionOutbox,
+      clearRemote,
+    ) {
+      await clear.call(this, clearRemote);
+      cleared.resolve();
+      await resume.promise;
+    });
     const user = userEvent.setup();
     render(<App />);
     await user.click(screen.getByRole("button", { name: "Start test game" }));
@@ -8799,13 +8811,21 @@ describe("authoritative game session lifecycle", () => {
     );
     await user.click(screen.getByRole("button", { name: /^Save blocked ·/ }));
 
+    await act(async () => cleared.promise);
+    await act(async () => resume.resolve());
     expect(await screen.findByRole("button", { name: "Start test game" })).toBeInTheDocument();
     expect(
       api.saveGameSession.mock.calls.filter(
         ([, operation]) => operation.kind === "snapshot" && operation.results !== null,
       ),
     ).toHaveLength(1);
+    expect(api.createGameSession).toHaveBeenCalledTimes(1);
     expect(window.localStorage.getItem("mafia-dashboard.game-session.v5")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Start test game" }));
+    await screen.findByRole("heading", { name: "Live test game" });
+    expect(api.createGameSession).toHaveBeenCalledTimes(2);
+    expect(api.createGameSession.mock.lastCall?.[0].results).toBeNull();
   });
 
   it("keeps Local only when the newer queued aggregate mutation fails", async () => {

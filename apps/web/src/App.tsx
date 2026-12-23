@@ -1065,6 +1065,9 @@ const ClubWorkspaceContent = ({
       legacyLog,
     } as CurrentGameSessionState;
     if (sessionSync.gameId === null && !sessionSync.isCreating) {
+      // The outbox can clear before React resets the finished table. Its
+      // acknowledged results must never start another game.
+      if (finalResults !== null) return;
       if (
         !sessionSync.needsRemoteVerification &&
         !sessionSync.isRemoved &&
