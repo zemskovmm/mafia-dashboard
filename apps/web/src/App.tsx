@@ -151,7 +151,9 @@ import {
 
 import { isCriticalState } from "./features/game/critical-state.js";
 import { LiveSidePanel } from "./features/game/LiveSidePanel.js";
-import type { AtlasHandle } from "./features/atlas/clock.js";
+import type { AtlasHandle, RoutineHost } from "./features/atlas/clock.js";
+import { routine } from "./features/atlas/routine.js";
+import { HostBallot } from "./features/atlas/HostBallot.js";
 import { getActiveBranch, getUndoableEvents, replayToEvent } from "./features/game/game-history.js";
 import { RulesBookHost } from "./features/rules/RulesBookHost.js";
 import { AccountPlaylistPicker } from "./features/music/AccountPlaylistPicker.js";
@@ -1192,6 +1194,51 @@ const ClubWorkspaceContent = ({
     },
     [game, sessionSync],
   );
+  // During a public prompt the host may already be entering a private shot or
+  // raising hands. Only these draft fields may differ during playback. A
+  // routine advance still requires a fully accepted game, without any draft.
+  const compatiblePlayback = (expected: GameState) => {
+    if (!hasIntermediateDraftRef.current) return true;
+    if (!game || game.phase !== expected.phase) return false;
+    if (expected.phase === "car-crash-decision")
+      return (
+        hashGameState({ ...game, carCrashVotes: expected.carCrashVotes }) ===
+        hashGameState(expected)
+      );
+    if (expected.phase === "night-mafia")
+      return (
+        hashGameState({
+          ...game,
+          shotAssignments: expected.shotAssignments,
+          shotObservations: expected.shotObservations,
+          actualMultipleShotSeats: expected.actualMultipleShotSeats,
+        }) === hashGameState(expected)
+      );
+    return false;
+  };
+  const autoHost: RoutineHost | undefined =
+    isManager &&
+    userId &&
+    !activeDrawer &&
+    !rulesOpen &&
+    finalResults === null &&
+    !sessionSync.needsRemoteVerification &&
+    canApplyGameScreenMutation()
+      ? {
+          current: () => canonicalGameRef.current,
+          allows: (expected) =>
+            canApplyGameScreenMutation() &&
+            sessionSync.gameId !== null &&
+            compatiblePlayback(expected) &&
+            headEventIdRef.current === headEventId &&
+            canonicalGameRef.current === expected,
+          request(expected, trigger) {
+            if (hasIntermediateDraftRef.current || !this.allows(expected)) return;
+            const draft = routine(expected, trigger);
+            if (draft) acceptGameEvent(draft);
+          },
+        }
+      : undefined;
 
   const moveHeadLocally = useCallback((targetEventId: string | null) => {
     const baseline = initialGameRef.current;
@@ -2897,56 +2944,58 @@ const ClubWorkspaceContent = ({
           />
         </>
       ) : (
-        <GameScreen
-          showTutorialHelp={showTutorialHelp}
-          key={`${previewGame === null ? "live" : "preview"}-${renderedGameScreenMutationGeneration}`}
-          game={previewGame ?? game}
-          mafiaNightEntryId={mafiaNightEntryId}
-          hostView={hostView}
-          shootingLayout={shootingLayout}
-          phaseControlsTarget={phaseControlsTarget}
-          onHostViewChange={(next) => {
-            setHostView(next);
-            writeHostView(next);
-          }}
-          historyFrames={
-            currentTimelineHistory === undefined ? undefined : displayedPresentationFrames
-          }
-          playerExitSettings={playerExit}
-          playerPresentation={projectPlayerActions(
-            displayedPresentationFrames,
-            previewGame ?? game,
-          )}
-          gameName={sessionLabel}
-          hostName={
-            hostPlayerId === null
-              ? t("host")
-              : (players.find(({ id }) => id === hostPlayerId)?.nickname ?? t("player.anonymous"))
-          }
-          onGameChange={(nextGame) => {
-            if (canApplyGameScreenMutation()) changeGame(nextGame);
-          }}
-          onEvent={(type, payload) => {
-            if (canApplyGameScreenMutation()) logEvent(type, payload);
-          }}
-          onAcceptedEvent={(draft) => {
-            if (canApplyGameScreenMutation()) return acceptGameEvent(draft);
-          }}
-          mode={previewGame === null ? "live" : "preview"}
-          previewSequence={previewEntry?.sequence}
-          onExitPreview={exitPreview}
-          canResetPreview={finalResults === null}
-          onResetPreview={() => {
-            if (previewTargetEventId !== null) resetToEventState(previewTargetEventId);
-          }}
-          privacyHidden={privacyHidden}
-          clubLogo={club.headerLogo}
-          clubName={club.name}
-          finishGameState={finishGameState}
-          onFinishGame={() => {
-            if (canApplyGameScreenMutation()) void finishGame();
-          }}
-        />
+        <HostBallot control={atlasRef}>
+          <GameScreen
+            showTutorialHelp={showTutorialHelp}
+            key={`${previewGame === null ? "live" : "preview"}-${renderedGameScreenMutationGeneration}`}
+            game={previewGame ?? game}
+            mafiaNightEntryId={mafiaNightEntryId}
+            hostView={hostView}
+            shootingLayout={shootingLayout}
+            phaseControlsTarget={phaseControlsTarget}
+            onHostViewChange={(next) => {
+              setHostView(next);
+              writeHostView(next);
+            }}
+            historyFrames={
+              currentTimelineHistory === undefined ? undefined : displayedPresentationFrames
+            }
+            playerExitSettings={playerExit}
+            playerPresentation={projectPlayerActions(
+              displayedPresentationFrames,
+              previewGame ?? game,
+            )}
+            gameName={sessionLabel}
+            hostName={
+              hostPlayerId === null
+                ? t("host")
+                : (players.find(({ id }) => id === hostPlayerId)?.nickname ?? t("player.anonymous"))
+            }
+            onGameChange={(nextGame) => {
+              if (canApplyGameScreenMutation()) changeGame(nextGame);
+            }}
+            onEvent={(type, payload) => {
+              if (canApplyGameScreenMutation()) logEvent(type, payload);
+            }}
+            onAcceptedEvent={(draft) => {
+              if (canApplyGameScreenMutation()) return acceptGameEvent(draft);
+            }}
+            mode={previewGame === null ? "live" : "preview"}
+            previewSequence={previewEntry?.sequence}
+            onExitPreview={exitPreview}
+            canResetPreview={finalResults === null}
+            onResetPreview={() => {
+              if (previewTargetEventId !== null) resetToEventState(previewTargetEventId);
+            }}
+            privacyHidden={privacyHidden}
+            clubLogo={club.headerLogo}
+            clubName={club.name}
+            finishGameState={finishGameState}
+            onFinishGame={() => {
+              if (canApplyGameScreenMutation()) void finishGame();
+            }}
+          />
+        </HostBallot>
       )}
 
       <LiveSidePanel
@@ -2956,6 +3005,7 @@ const ClubWorkspaceContent = ({
                 owner: JSON.stringify([club.id, userId]),
                 peer: { club: club.id, manager: userId },
                 control: atlasRef,
+                auto: autoHost,
                 advance:
                   game &&
                   finalResults === null &&

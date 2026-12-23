@@ -7,8 +7,14 @@ import { TableStatus } from "../game/TableStatus.js";
 import { usePlayerDisplayName } from "../players/player-display.js";
 import type { VotingStageProps } from "./VotingStage.js";
 import { getNominationSupporterSeats } from "../timeline/nomination-history.js";
+import { useBallotConfirmation } from "./useBallotConfirmation.js";
 
 import "./FederationBallot.css";
+
+const ballotMessages = {
+  en: { ...votingMessages.en, remainder: "Selecting #{seat} auto-assigns {votes}" },
+  ru: { ...votingMessages.ru, remainder: "При выборе №{seat} автоматически: +{votes}" },
+};
 
 export const FederationBallot = ({
   game,
@@ -22,13 +28,14 @@ export const FederationBallot = ({
   canResolve,
   onResolve,
 }: VotingStageProps & { readonly canResolve: boolean; readonly onResolve: () => void }) => {
-  const { t } = useMessages(votingMessages);
+  const { t } = useMessages(ballotMessages);
   const displayName = usePlayerDisplayName();
+  const { confirm, invalidate } = useBallotConfirmation(game);
   const ballot = game.ballot;
   if (ballot === undefined) return null;
   const liveSeat = ballot.selectedCandidateSeat;
   const candidate = game.players.find(({ seat }) => seat === liveSeat)!;
-  const totals = countVotes(game);
+  const count = countVotes(game)[liveSeat] ?? 0;
   const nominations = new Map(
     game.nominations.map((nomination) => [
       nomination.candidateSeat,
@@ -41,9 +48,16 @@ export const FederationBallot = ({
   const candidateIndex = game.turnOrder.indexOf(liveSeat);
   const nextSeat = game.turnOrder[candidateIndex + 1];
   // The domain also accepts conclusive partial results for replay, not live entry.
-  const complete = game.players.every(
-    ({ status, seat }) => status !== "active" || game.voteAssignments[seat] !== undefined,
-  );
+  const remaining = game.players.filter(
+    ({ status, seat }) => status === "active" && game.voteAssignments[seat] === undefined,
+  ).length;
+  const complete = remaining === 0;
+  const assignsRemainder =
+    !paused &&
+    !complete &&
+    nextSeat !== undefined &&
+    nextSeat === game.turnOrder.at(-1) &&
+    !ballot.reviewedCandidateSeats.includes(nextSeat);
   const finish = nextSeat === undefined || complete;
   const blocked = paused || (finish && (!complete || !canResolve));
   const submit = (event: CanonicalGameEventDraft) => {
@@ -88,15 +102,16 @@ export const FederationBallot = ({
             ? t("votedForSeat", { name: seat.name, seat: game.voteAssignments[seat.seat]! })
             : t("voteAs", { voter: seat.name, candidate: displayName(candidate) })
         }
-        onSeatClick={(voterSeat) =>
+        onSeatClick={(voterSeat) => {
+          invalidate();
           submit({
             type: "vote.recorded",
             payload: {
               voterSeat,
               candidateSeat: game.voteAssignments[voterSeat] === liveSeat ? null : liveSeat,
             },
-          })
-        }
+          });
+        }}
         center={
           <TableStatus
             className="table-vote-center"
@@ -107,8 +122,13 @@ export const FederationBallot = ({
             <span>
               {t("candidate", { current: candidateIndex + 1, total: game.turnOrder.length })}
               {" · "}
-              {t("votes", { count: totals[liveSeat] ?? 0 })}
+              {t("votes", { count })}
             </span>
+            {assignsRemainder && (
+              <span>
+                {t("remainder", { seat: nextSeat, votes: t("votes", { count: remaining }) })}
+              </span>
+            )}
             {paused ? <span role="alert">{t("pausedDispute")}</span> : null}
           </TableStatus>
         }
@@ -117,7 +137,7 @@ export const FederationBallot = ({
             type="button"
             data-tutorial-action={finish ? "finish-voting" : "next-candidate"}
             disabled={blocked}
-            onClick={blocked ? undefined : finish ? onResolve : advance}
+            onClick={blocked ? undefined : () => confirm(count, finish ? onResolve : advance)}
           >
             {t(finish ? "resolveVoting" : "nextCandidate")}
           </button>

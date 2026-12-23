@@ -1,6 +1,6 @@
 import { cancelDialog, swipeCard } from "../../test-card-gestures.js";
 import { useState } from "react";
-import { screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -21,6 +21,7 @@ import {
 import type { CanonicalGameEventDraft, GameState, PlayerInput } from "@mafia/game-domain";
 import { I18nProvider, useMessages } from "../../i18n/I18nProvider.js";
 import { votingMessages } from "../../i18n/messages/voting.js";
+import { BallotConfirmation } from "../atlas/BallotConfirmation.js";
 import { VotingStage } from "./VotingStage.js";
 import { GameUtilityPanels } from "../game/GameUtilityPanels.js";
 import { FederationDisciplineControls } from "../game/FederationDisciplineControls.js";
@@ -199,6 +200,17 @@ const collectiveCard = (seat: number) =>
 const federationState = (): GameState =>
   JSON.parse(screen.getByTestId("federation-state").textContent!) as GameState;
 
+const delayedBallot = (initial = federationVotingGame()) => {
+  const confirm = vi.fn<(count: number, commit: () => void) => void>();
+  const accepted = vi.fn();
+  const { unmount } = render(
+    <BallotConfirmation.Provider value={confirm}>
+      <FederationHarness initial={initial} onAccepted={accepted} />
+    </BallotConfirmation.Provider>,
+  );
+  return { confirm, accepted, unmount };
+};
+
 const readRuling = async (label: string, chapter: string, sentence: string) => {
   const user = userEvent.setup();
   const why = screen.getByRole("button", { name: label });
@@ -218,6 +230,115 @@ const readRuling = async (label: string, chapter: string, sentence: string) => {
 };
 
 describe("Federation voting", () => {
+  it("confirms the displayed count before selecting the next candidate once", async () => {
+    const user = userEvent.setup();
+    const { confirm, accepted } = delayedBallot();
+    await user.click(screen.getByRole("button", { name: "Vote as Player 1 for Player 4" }));
+    expect(confirm).not.toHaveBeenCalled();
+    accepted.mockClear();
+    await user.click(screen.getByRole("button", { name: "Next candidate" }));
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(1, expect.any(Function));
+    expect(accepted).not.toHaveBeenCalled();
+    expect(federationState().voteAssignments).toEqual({ 1: 4 });
+    const status = screen.getByRole("status", { name: "Voting candidate" });
+    expect(status).toHaveTextContent("Selecting #6 auto-assigns 9 votes");
+    // Atlas ignores another tap while announcing the first request.
+    await user.click(screen.getByRole("button", { name: "Next candidate" }));
+    const commit = confirm.mock.calls[0]![1];
+    act(() => {
+      commit();
+      commit();
+    });
+    expect(accepted).toHaveBeenCalledExactlyOnceWith({
+      type: "voting.candidate-selected",
+      payload: { candidateSeat: 6 },
+    });
+    expect(federationState().voteAssignments[10]).toBe(6);
+    expect(status).not.toHaveTextContent("auto-assigns");
+  });
+
+  it("keeps corrections usable after a missing count and rejects a late equal total", async () => {
+    const user = userEvent.setup();
+    const { confirm, accepted, unmount } = delayedBallot();
+    const next = screen.getByRole("button", { name: "Next candidate" });
+    await user.click(screen.getByRole("button", { name: "Vote as Player 1 for Player 4" }));
+    await user.click(next);
+    await user.click(screen.getByRole("button", { name: "Player 1 voted for seat 4" }));
+    await user.click(screen.getByRole("button", { name: "Vote as Player 2 for Player 4" }));
+    accepted.mockClear();
+    act(confirm.mock.calls[0]![1]);
+    expect(accepted).not.toHaveBeenCalled();
+    expect(federationState().voteAssignments).toEqual({ 2: 4 });
+    expect(confirm).toHaveBeenCalledOnce();
+    await user.click(next);
+    expect(confirm).toHaveBeenCalledTimes(2);
+    unmount();
+    act(confirm.mock.calls[1]![1]);
+    expect(accepted).not.toHaveBeenCalled();
+  });
+
+  it("rejects a pending zero count in the same turn as a voter tap", () => {
+    const { confirm, accepted } = delayedBallot();
+    fireEvent.click(screen.getByRole("button", { name: "Next candidate" }));
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(0, expect.any(Function));
+    const commit = confirm.mock.calls[0]![1];
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Vote as Player 1 for Player 4" }));
+      commit();
+    });
+    expect(accepted).toHaveBeenCalledExactlyOnceWith({
+      type: "vote.recorded",
+      payload: { voterSeat: 1, candidateSeat: 4 },
+    });
+  });
+
+  it("only finishes a complete ballot after the current candidate's count ends", async () => {
+    const user = userEvent.setup();
+    let game = federationVotingGame();
+    for (let voterSeat = 1; voterSeat <= 6; voterSeat++) {
+      game = applyGameEvent(game, {
+        type: "vote.recorded",
+        payload: { voterSeat, candidateSeat: 4 },
+      });
+    }
+    game = applyGameEvent(game, {
+      type: "voting.candidate-selected",
+      payload: { candidateSeat: 6 },
+    });
+    const { confirm, accepted } = delayedBallot(game);
+    const finish = screen.getByRole("button", { name: "Finish voting" });
+    await user.click(finish);
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(4, expect.any(Function));
+    expect(accepted).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Player 10 voted for seat 6" }));
+    expect(resolveVote(federationState())).toMatchObject({ kind: "winner", seats: [4] });
+    expect(finish).toBeDisabled();
+    await user.click(finish);
+    expect(confirm).toHaveBeenCalledOnce();
+    act(confirm.mock.calls[0]![1]);
+    expect(federationState().voteAssignments[10]).toBeUndefined();
+
+    await user.click(screen.getByRole("button", { name: "Vote as Player 10 for Player 6" }));
+    await user.click(finish);
+    await user.click(screen.getByRole("button", { name: "#4 Player 4" }));
+    accepted.mockClear();
+    act(confirm.mock.calls[1]![1]);
+    expect(accepted).not.toHaveBeenCalled();
+    await user.click(finish);
+    expect(confirm).toHaveBeenLastCalledWith(6, expect.any(Function));
+    expect(accepted).not.toHaveBeenCalled();
+    const commit = confirm.mock.calls[2]![1];
+    act(() => {
+      commit();
+      commit();
+    });
+    expect(accepted).toHaveBeenCalledExactlyOnceWith({
+      type: "voting.resolved",
+      payload: { voteAssignments: game.voteAssignments, result: resolveVote(game) },
+    });
+    expect(federationState().phase).toBe("goodbye-speech");
+  });
+
   it("moves daytime-active voter emphasis with the selected candidate without changing votes", async () => {
     const user = userEvent.setup();
     render(<FederationHarness initial={federationVotingGame([4, 6, 8])} />);
@@ -1167,6 +1288,15 @@ describe("VotingStage", () => {
           name: locale === "en" ? "Next candidate" : "Следующий кандидат",
         }),
       ).toBeEnabled();
+      expect(
+        screen.getByRole("status", {
+          name: locale === "en" ? "Voting candidate" : "Кандидат голосования",
+        }),
+      ).toHaveTextContent(
+        locale === "en"
+          ? "Selecting #6 auto-assigns 10 votes"
+          : "При выборе №6 автоматически: +10 голосов",
+      );
     },
   );
 });

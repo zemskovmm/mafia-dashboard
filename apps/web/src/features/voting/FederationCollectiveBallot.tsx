@@ -9,6 +9,7 @@ import { HostBoard } from "../game/HostBoard.js";
 import { TableStatus } from "../game/TableStatus.js";
 import { usePlayerDisplayName } from "../players/player-display.js";
 import { BallotRuling } from "./BallotRuling.js";
+import { useBallotConfirmation } from "./useBallotConfirmation.js";
 import type { VotingStageProps } from "./VotingStage.js";
 import "./FederationBallot.css";
 
@@ -24,6 +25,7 @@ export const FederationCollectiveBallot = ({
 }: VotingStageProps) => {
   const { t } = useMessages(votingMessages);
   const displayName = usePlayerDisplayName();
+  const { confirm, invalidate } = useBallotConfirmation(game);
   const eligibility = getCollectiveLiftEligibility(game, game.carCrashSeats ?? []);
   const voters = game.players.filter((p) => p.status === "active");
   const votes = game.carCrashVotes ?? {};
@@ -74,6 +76,7 @@ export const FederationCollectiveBallot = ({
         seatActionLabel={(seat) => t("voteAsEliminateAll", { name: seat.name })}
         onSeatClick={(seat) => {
           if (!eligibility.permitted) return;
+          invalidate();
           onGameChange({ ...game, carCrashVotes: { ...votes, [seat]: !votes[seat] } });
         }}
         onSeatFoul={onFoul}
@@ -99,7 +102,11 @@ export const FederationCollectiveBallot = ({
         }
         advance={
           canResolve && (
-            <button type="button" data-tutorial-action="finish-voting" onClick={resolve}>
+            <button
+              type="button"
+              data-tutorial-action="finish-voting"
+              onClick={() => confirm(yesVotes, resolve)}
+            >
               {t("resolveVoting")}
             </button>
           )

@@ -61,6 +61,59 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+it("auditions the same line at either pace without starting a turn", async () => {
+  vi.spyOn(AtlasAudio.prototype, "unlock").mockResolvedValue({} as AudioContext);
+  const paces: boolean[] = [];
+  const play = vi.spyOn(AtlasAudio.prototype, "play").mockImplementation(async function (
+    this: AtlasAudio,
+  ) {
+    paces.push(this.brisk);
+  });
+  const voice = readVoice(await file().text());
+  const advance = vi.fn();
+  render(
+    <LiveSidePanel
+      game={day()}
+      atlas={{
+        owner: "a",
+        live: true,
+        reset: 0,
+        control: createRef<AtlasHandle>(),
+        advance,
+        initialVoices: [voice],
+      }}
+    >
+      {null}
+    </LiveSidePanel>,
+  );
+  const tap = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  tap("Atlas");
+  expect(screen.queryByRole("button", { name: "Original" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  tap("Sound check");
+  tap("Brisk");
+  expect(play).toHaveBeenCalledOnce();
+  tap("Sound check");
+  expect(paces).toEqual([false, true]);
+  expect(play.mock.calls).toEqual(Array(2).fill([voice.clips, ["morning", "player1", "minute"]]));
+  expect(advance).not.toHaveBeenCalled();
+  expect(screen.queryByLabelText("Pause timer")).toBeNull();
+  await act(async () => tap("Enable Atlas"));
+  vi.useFakeTimers();
+  for (const seconds of [60, 30, 20, 10]) {
+    tap(`Start ${seconds} second timer`);
+    expect(screen.getByLabelText("Pause timer")).toHaveTextContent(String(seconds));
+    act(() => vi.advanceTimersByTime(seconds * 1000 - 200));
+    expect(screen.getByLabelText("Pause timer")).toHaveTextContent("1");
+    act(() => vi.advanceTimersByTime(200));
+    expect(screen.queryByLabelText("Pause timer")).toBeNull();
+    expect(play.mock.calls.at(-1)?.[1]).toEqual(["expiry"]);
+  }
+  expect(advance).not.toHaveBeenCalled();
+});
+
 it("routes only public cues to the paired Mac, cancels and fails silent on a lost link", async () => {
   const play = vi.spyOn(AtlasAudio.prototype, "play").mockResolvedValue();
   const sent: unknown[] = [];
@@ -117,6 +170,8 @@ it("routes only public cues to the paired Mac, cancels and fails silent on a los
     );
   });
   expect(screen.queryByLabelText("Import voice packs")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Brisk" })).toBeNull();
+  expect(screen.queryByText("Set cue pace on the Mac.")).not.toBeNull();
   expect(screen.getByRole("button", { name: "Start recording" })).toBeDisabled();
   act(() => control.current?.transition(g, next));
   expect(JSON.stringify(sent)).not.toContain("player");
@@ -208,6 +263,39 @@ it("hands over to a nomination-only seat without starting another clock or skipp
   expect(screen.queryByLabelText("Stop automation")).toBeNull();
   expect(screen.queryByLabelText("Run speaking round")).toBeNull();
   expect(screen.queryByLabelText("Pause timer")).toBeNull();
+});
+
+it("remembers whole-game mode for the manager but never starts on remount or leaks to another manager", () => {
+  const g = day();
+  const control = createRef<AtlasHandle>();
+  const request = vi.fn();
+  const play = vi.spyOn(AtlasAudio.prototype, "play").mockResolvedValue();
+  const panel = (owner: string) => (
+    <LiveSidePanel
+      game={g}
+      atlas={{
+        owner,
+        control,
+        reset: 0,
+        live: true,
+        auto: { current: () => g, allows: () => true, request },
+      }}
+    >
+      {null}
+    </LiveSidePanel>
+  );
+  const { rerender } = render(panel("mgr-1"));
+  const tap = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  tap("Atlas");
+  fireEvent.click(screen.getByLabelText("Automate whole game"));
+  tap("Close");
+  expect(screen.getByLabelText("Start Auto")).toBeDisabled();
+  rerender(panel("mgr-2"));
+  expect(screen.queryByLabelText("Start Auto")).toBeNull();
+  rerender(panel("mgr-1"));
+  expect(screen.getByLabelText("Start Auto")).toBeDisabled();
+  expect(play).not.toHaveBeenCalled();
+  expect(request).not.toHaveBeenCalled();
 });
 
 it("offers one-tap enable in a prepared rehearsal without speaking on load", async () => {

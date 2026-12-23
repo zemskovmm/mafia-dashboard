@@ -1,6 +1,41 @@
 import { it, expect, vi } from "vitest";
 import { AtlasAudio, readVoice } from "./playback.js";
 
+it("shortens only Brisk joins after decode without changing playback rate", async () => {
+  const starts: number[] = [];
+  const rates: { value: number }[] = [];
+  const context = {
+    currentTime: 0,
+    state: "running",
+    resume: vi.fn(),
+    decodeAudioData: async () => {
+      context.currentTime = 0.2;
+      return { duration: 1 };
+    },
+    createBufferSource: () => {
+      const playbackRate = { value: 1 };
+      rates.push(playbackRate);
+      return {
+        playbackRate,
+        start: (at: number) => starts.push(at),
+        stop: vi.fn(),
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      };
+    },
+  };
+  const audio = new AtlasAudio(() => context as unknown as AudioContext);
+  const clips = new Map([["call", "QUJD"]]);
+  for (const gap of [1.08, 1.035]) {
+    starts.length = 0;
+    await audio.play(clips, ["call", "call"]);
+    expect(starts[0]).toBe(0.2);
+    expect(starts[1]! - starts[0]!).toBeCloseTo(gap, 5);
+    audio.brisk = true;
+  }
+  expect(rates.map((rate) => rate.value)).toEqual([1, 1, 1, 1]);
+});
+
 it("prevents a stopped decode from starting and stops all scheduled sources on mute", async () => {
   let finish!: (value: AudioBuffer) => void;
   const delayed = new Promise<AudioBuffer>((resolve) => {

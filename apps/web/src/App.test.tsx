@@ -38,6 +38,8 @@ import {
   skipDonCheck,
   skipSheriffCheck,
   startVoting,
+  nominate,
+  resolveVote,
   replayGameLog,
   resolveMafiaShots,
   toggleAllMafiaShotsForTarget,
@@ -5491,7 +5493,7 @@ describe("developer menu", () => {
     expect(api.saveGameSession).not.toHaveBeenCalled();
   });
 
-  it("records one delegated handover, replays it and ignores late audio after Undo", async () => {
+  async function mountAtlasHost(initial: GameState, mode: string) {
     const play = vi.spyOn(atlasPlayback.AtlasAudio.prototype, "play").mockResolvedValue();
     vi.spyOn(atlasPlayback.AtlasAudio.prototype, "unlock").mockResolvedValue({} as AudioContext);
     vi.spyOn(atlasPlayback, "readVoice").mockReturnValue({
@@ -5500,7 +5502,7 @@ describe("developer menu", () => {
       names: [],
       clips: new Map(),
     });
-    restoreFederationCheckpoint(assignedGame);
+    restoreFederationCheckpoint(initial);
     render(
       <ClubWorkspace
         club={testClub}
@@ -5519,34 +5521,100 @@ describe("developer menu", () => {
         target: { files: [{ size: 2, text: async () => "{}" }] },
       });
     });
-    await act(async () => tap("Enable Atlas"));
+    if (mode === "whole-game") {
+      fireEvent.click(screen.getByLabelText("Automate whole game"));
+      tap("Close");
+    } else await act(async () => tap("Enable Atlas"));
     expect(play).not.toHaveBeenCalled();
+    return { play, tap };
+  }
+
+  it("whole-game confirms a corrected nonzero collective draft, then saves and replays one ruling", async () => {
+    const actual = await vi.importActual<typeof gameScreenModule>("./features/game/GameScreen.js");
+    vi.spyOn(gameScreenModule, "GameScreen").mockImplementation(actual.GameScreen);
+    function tie(initial: GameState) {
+      let g = initial;
+      for (let voterSeat = 1; voterSeat <= 5; voterSeat++)
+        g = applyGameEvent(g, { type: "vote.recorded", payload: { voterSeat, candidateSeat: 4 } });
+      g = applyGameEvent(g, { type: "voting.candidate-selected", payload: { candidateSeat: 6 } });
+      return applyGameEvent(g, {
+        type: "voting.resolved",
+        payload: {
+          voteAssignments: g.voteAssignments as Record<number, number>,
+          result: resolveVote(g),
+        },
+      });
+    }
+    let game = tie(startVoting(nominate(completeCurrentTurn(nominate(assignedGame, 1, 4)), 2, 6)));
+    while (game.phase === "car-crash") game = completeCurrentTurn(game);
+    const { play, tap } = await mountAtlasHost(tie(game), "whole-game");
+    const end = () => act(() => play.mock.calls.at(-1)![2]!());
+    const vote = (index: number) =>
+      fireEvent.click(
+        screen.getAllByRole("button", { name: /to eliminate all car-crash players/ })[index]!,
+      );
     vi.useFakeTimers();
     try {
-      tap("Run speaking round");
-      act(() => play.mock.calls.at(-1)![2]!());
-      act(() => vi.advanceTimersByTime(60000));
-      expect(gameScreenHarness.liveGame?.currentTurnIndex).toBe(0);
-      const expiry = play.mock.calls.at(-1)![2]!;
-      act(() => expiry());
-      act(() => expiry());
-      expect(gameScreenHarness.liveGame?.currentTurnIndex).toBe(1);
+      await act(async () => tap("Start Auto"));
+      expect(play.mock.calls.at(-1)?.[1]).toEqual(["both"]);
+      end();
+      vote(0);
+      tap("Finish voting");
+      expect(play.mock.calls.at(-1)?.[1]).toEqual(["count1"]);
+      vote(1);
+      end();
+      tap("Finish voting");
+      expect(play.mock.calls.at(-1)?.[1]).toEqual(["count2"]);
+      end();
+      act(() => vi.advanceTimersByTime(2000));
+      expect(play.mock.calls.at(-1)?.[1]).toEqual(["night"]);
       const state = JSON.parse(
         window.localStorage.getItem("mafia-dashboard.game-session.v5") ?? "null",
       ).current.state;
-      expect(state.events).toHaveLength(2);
-      expect(state.events[1]).toMatchObject({ type: "turn.completed", payload: { seat: 1 } });
+      expect(state.events.map((e: GameLogEntry) => e.type)).toEqual([
+        "game.checkpointed",
+        "car-crash.count-completed",
+        "phase.changed",
+      ]);
       expect(replayGameLog(state.initialGame, state.events).game).toEqual(state.game);
-      const next = play.mock.calls.at(-1)![2]!;
-      tap("Undo last action");
-      act(() => next());
-      expect(gameScreenHarness.liveGame?.currentTurnIndex).toBe(0);
-      expect(screen.queryByLabelText("Pause timer")).toBeNull();
-      expect(screen.queryByLabelText("Stop automation")).toBeNull();
     } finally {
       vi.useRealTimers();
     }
   });
+
+  it.each(["round", "whole-game"])(
+    "records one delegated handover, replays it and ignores late audio after Undo (%s)",
+    async (mode) => {
+      const { play, tap } = await mountAtlasHost(assignedGame, mode);
+      vi.useFakeTimers();
+      try {
+        if (mode === "whole-game") await act(async () => tap("Start Auto"));
+        else tap("Run speaking round");
+        act(() => play.mock.calls.at(-1)![2]!());
+        act(() => vi.advanceTimersByTime(60000));
+        expect(gameScreenHarness.liveGame?.currentTurnIndex).toBe(0);
+        const expiry = play.mock.calls.at(-1)![2]!;
+        act(() => expiry());
+        act(() => expiry());
+        expect(gameScreenHarness.liveGame?.currentTurnIndex).toBe(1);
+        const state = JSON.parse(
+          window.localStorage.getItem("mafia-dashboard.game-session.v5") ?? "null",
+        ).current.state;
+        expect(state.events).toHaveLength(2);
+        expect(JSON.stringify(state)).not.toMatch(/whole-game|autoHost|observation/);
+        expect(state.events[1]).toMatchObject({ type: "turn.completed", payload: { seat: 1 } });
+        expect(replayGameLog(state.initialGame, state.events).game).toEqual(state.game);
+        const next = play.mock.calls.at(-1)![2]!;
+        tap("Undo last action");
+        act(() => next());
+        expect(gameScreenHarness.liveGame?.currentTurnIndex).toBe(0);
+        expect(screen.queryByLabelText("Pause timer")).toBeNull();
+        expect(screen.queryByLabelText("Stop automation")).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it("speaks an accepted host selection but not a restored checkpoint, preview or undo", async () => {
     const user = userEvent.setup();

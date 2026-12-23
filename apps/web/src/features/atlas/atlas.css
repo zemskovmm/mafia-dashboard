@@ -61,6 +61,22 @@
   background: #f7c874;
   color: #291f12;
 }
+.atlas-bar .atlas-auto {
+  flex: 1 1 76px;
+  min-width: 48px;
+  max-width: 100%;
+}
+.atlas-bar .atlas-auto:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.atlas-host-status {
+  flex: 1 0 100%;
+  min-height: 1.25em;
+  line-height: 1.25;
+  text-align: center;
+  font-size: 12px;
+}
 .atlas-dialog button:disabled {
   opacity: 0.52;
   cursor: default;

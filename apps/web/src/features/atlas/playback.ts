@@ -104,6 +104,7 @@ async function bounded<T>(operation: Promise<T>) {
 }
 
 export class AtlasAudio {
+  brisk = false;
   onInterruption?: () => void;
   private generation = 0;
   private sources: AudioBufferSourceNode[] = [];
@@ -193,7 +194,7 @@ export class AtlasAudio {
           };
         }
         node.start(at);
-        at += buffer.duration + 0.08;
+        at += buffer.duration + (this.brisk ? 0.035 : 0.08);
       }
     } catch (error) {
       if (generation === this.generation) {

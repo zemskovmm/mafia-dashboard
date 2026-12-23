@@ -30,3 +30,102 @@
 .atlas-desk [role="status"] {
   color: #8cd8af;
 }
+
+.atlas-observer {
+  display: grid;
+  height: 100%;
+  box-sizing: border-box;
+  overflow: auto;
+  align-content: start;
+  grid-auto-rows: max-content;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  max-width: 76rem;
+  margin: auto;
+  padding: clamp(12px, 3vw, 32px);
+  background: #211f1c;
+  color: #f7f5ef;
+  font: 500 16px/1.45 system-ui;
+}
+.atlas-observer label,
+.atlas-observer .observer-controls {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  gap: 12px;
+}
+.atlas-observer .observer-controls {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  background: #211f1c;
+  padding-block: 6px;
+}
+.atlas-observer :is(button, select) {
+  font: inherit;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 8px 14px;
+  border: 1px solid #ffffff40;
+  border-radius: 12px;
+  color: inherit;
+  background: #373633;
+  cursor: pointer;
+}
+.atlas-observer .observer-controls button {
+  background: #912f36;
+}
+.atlas-observer button:disabled:not(.observer-map) {
+  opacity: 0.6;
+  cursor: default;
+}
+.atlas-observer [role="status"] {
+  color: #f7c874;
+}
+.atlas-observer .observer-preview {
+  position: relative;
+}
+.atlas-observer video {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  transform: none;
+}
+.atlas-observer .observer-concealed {
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.atlas-observer .observer-map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  cursor: crosshair;
+  overflow: hidden;
+}
+.atlas-observer .observer-map :is(span, i) {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #f7c874;
+  color: #fff;
+  text-shadow: 0 1px 3px #000;
+  pointer-events: none;
+  font: 600 12px/1.1 system-ui;
+  white-space: nowrap;
+}
+.atlas-observer .observer-map i {
+  width: 10px;
+  height: 10px;
+  transform: translate(-50%, -50%);
+  background: #f7c874;
+  border-radius: 50%;
+}

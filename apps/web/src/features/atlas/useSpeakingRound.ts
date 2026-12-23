@@ -13,7 +13,7 @@ const timedTurn = (game: GameState | null) =>
   game?.phase === "day" || game?.phase === "car-crash" ? speechKey(game) : null;
 
 // A practice table is itself a modal. Never act through another dialog over it.
-const blocked = () =>
+export const blocked = () =>
   document.hidden ||
   !!document.querySelector('dialog[open]:not(.practice-window), [aria-modal="true"]');
 

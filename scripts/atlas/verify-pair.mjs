@@ -19,6 +19,7 @@ import {
   replayGameLog,
 } from "../../packages/game-domain/src/index.ts";
 
+const wholeGame = process.argv.includes("--whole-game");
 const origin = "http://127.0.0.1:57831";
 const club = {
   id: "991563f2-4cbb-4a2d-b1ab-aef8df48b15b",
@@ -104,6 +105,9 @@ wav.writeUInt16LE(2, 32);
 wav.writeUInt16LE(16, 34);
 wav.write("data", 36);
 wav.writeUInt32LE(wav.length - 44, 40);
+// Exercise non-silent PCM even with browser output muted.
+for (let i = 0; i < 24000; i++)
+  wav.writeInt16LE(Math.round(2000 * Math.sin((i * Math.PI) / 24)), 44 + 2 * i);
 const pack = Buffer.from(
   JSON.stringify({
     version: 1,
@@ -168,6 +172,22 @@ async function device(mac) {
   });
   await page.addInitScript(() => {
     const meter = (window.meter = { starts: 0, stops: 0, mic: 0, tracks: [] });
+    const createChannel = window.RTCPeerConnection.prototype.createDataChannel;
+    window.RTCPeerConnection.prototype.createDataChannel = function (...args) {
+      const channel = createChannel.apply(this, args);
+      meter.channel = channel;
+      channel.addEventListener("message", ({ data }) => {
+        const [kind, value] = JSON.parse(data);
+        if (kind === "status") meter.stamp = value;
+        if (kind === "ended" && value === meter.pending) {
+          meter.ack = window.performance.now() - meter.sent;
+        }
+        if (kind === "speak") {
+          meter.call = { received: window.performance.now(), clips: [] };
+        }
+      });
+      return channel;
+    };
     for (const [key, field] of [
       ["start", "starts"],
       ["stop", "stops"],
@@ -175,11 +195,28 @@ async function device(mac) {
       const method = window.AudioBufferSourceNode.prototype[key];
       window.AudioBufferSourceNode.prototype[key] = function (...args) {
         meter.speaker = this.context;
+        if (key === "start" && meter.call) {
+          const call = meter.call;
+          const at = args[0];
+          const duration = this.buffer.duration;
+          const now = window.performance.now();
+          const end = now + (at - this.context.currentTime + duration) * 1000;
+          const clip = { at, duration, scheduled: now - call.received };
+          call.clips.push(clip);
+          this.addEventListener(
+            "ended",
+            () => {
+              clip.late = window.performance.now() - end;
+            },
+            { once: true },
+          );
+        }
         meter[field]++;
         return method.apply(this, args);
       };
     }
-    window.navigator.mediaDevices.getUserMedia = async () => {
+    window.navigator.mediaDevices.getUserMedia = async (constraints) => {
+      if (constraints?.video) throw Error("No camera permission in paired play");
       meter.mic++;
       const ctx = new window.AudioContext();
       const osc = ctx.createOscillator();
@@ -200,12 +237,109 @@ async function device(mac) {
   return page;
 }
 const button = (page, name) => page.getByRole("button", { name, exact: true });
+// Only the synthetic controller sends these calls. No pending host action owns their IDs.
+async function sample(room, controller, index, gapMs) {
+  await controller.evaluate((i) => {
+    const m = window.meter;
+    m.pending = 10000 + i;
+    m.ack = null;
+    m.sent = window.performance.now();
+    m.channel.send(JSON.stringify(["speak", m.stamp, m.pending, "player1", "minute"]));
+  }, index);
+  await controller.waitForFunction(() => window.meter.ack !== null);
+  const ack = await controller.evaluate(() => window.meter.ack);
+  const clips = await room.evaluate(() => window.meter.call.clips);
+  assert.equal(clips.length, 2);
+  const [first, last] = clips;
+  assert.ok(Number.isFinite(last.late));
+  const audio = (first.duration + last.duration) * 1000;
+  const gap = (last.at - first.at - first.duration) * 1000;
+  assert.ok(Math.abs(audio - 2000) < 1);
+  assert.ok(Math.abs(gap - gapMs) <= 5);
+  return {
+    schedule: first.scheduled,
+    gap,
+    endLag: last.late,
+    ack,
+    abovePCM: ack - audio,
+    overhead: ack - audio - gap,
+  };
+}
+function report(category, rows, budget) {
+  const p95 = Object.fromEntries(
+    Object.keys(rows[0]).map((key) => {
+      const values = rows.map((row) => row[key]).sort((a, b) => a - b);
+      return [key, values[Math.ceil(values.length * 0.95) - 1]];
+    }),
+  );
+  console.log(
+    category,
+    rows.length,
+    "speaker p95 ms",
+    JSON.stringify(p95, (_, value) =>
+      typeof value === "number" ? Number(value.toFixed(2)) : value,
+    ),
+  );
+  assert.ok(p95.schedule <= budget, `${category} scheduling exceeded ${budget} ms`);
+}
+async function benchmark(pace, gapMs) {
+  const cold = [],
+    warm = [];
+  for (let i = 0; i < 5; i++) {
+    const room = await device(true);
+    const controller = await device(false);
+    try {
+      await room
+        .getByLabel("Import voice packs")
+        .setInputFiles({ name: "test.atlas", mimeType: "application/json", buffer: pack });
+      assert.equal(
+        await button(room, "Original").getAttribute("aria-pressed", { timeout: 2000 }),
+        "true",
+      );
+      await button(room, "Show pairing code").click();
+      const pin = await room.getByLabel("Mac pairing code").innerText();
+      await button(controller, "Atlas").tap();
+      await controller.getByLabel("Mac pairing code").fill(pin);
+      await button(controller, "Pair Mac").tap();
+      await controller.waitForFunction(() => window.meter.stamp);
+      await button(room, pace).click();
+      assert.equal(await button(controller, "Brisk").count(), 0);
+      assert.equal(await room.evaluate(() => window.meter.starts), 0);
+      // Each controller restores its synthetic checkpoint before pairing.
+      const restored = saved.length;
+      cold.push(await sample(room, controller, 0, gapMs));
+      if (i === 4) {
+        report(`${pace} cold`, cold, 500);
+        for (let j = 1; j <= 20; j++) warm.push(await sample(room, controller, j, gapMs));
+        report(`${pace} warm`, warm, 150);
+      }
+      assert.equal(saved.length, restored);
+    } finally {
+      await controller.context().close();
+      await room.context().close();
+    }
+  }
+  assert.ok(
+    saved.every(
+      (state) => state.events.length === 1 && state.events[0].type === "game.checkpointed",
+    ),
+  );
+}
 let mac, tablet;
 try {
+  await benchmark("Original", 80);
+  await benchmark("Brisk", 35);
   mac = await device(true);
   await mac
     .getByLabel("Import voice packs")
     .setInputFiles({ name: "test.atlas", mimeType: "application/json", buffer: pack });
+  for (const pace of ["Original", "Brisk"]) {
+    await button(mac, pace).click();
+    const before = await mac.evaluate(() => window.meter.starts);
+    await button(mac, "Sound check").click();
+    await mac.waitForFunction((n) => window.meter.starts === n + 3, before);
+    await button(mac, "Stop sound").click();
+  }
   await button(mac, "Remember voice on this Mac").click();
   await button(mac, "Forget saved voice").waitFor();
   const originalId = user.id;
@@ -228,6 +362,7 @@ try {
   await tablet.getByText("Mac connected", { exact: true }).waitFor();
   assert.equal(await button(tablet, "Start recording").isDisabled(), true);
   assert.deepEqual(await mac.evaluate(() => [window.meter.starts, window.meter.mic]), [0, 0]);
+  await button(mac, "Brisk").click();
   await button(tablet, "Sound check").tap();
   await mac.waitForFunction(() => window.meter.starts === 3);
   await button(tablet, "Stop sound").tap();
@@ -235,14 +370,30 @@ try {
   await mac.getByLabel("Everyone has agreed to recording").check();
   await button(tablet, "Start recording").tap();
   await button(tablet, "Stop recording").waitFor();
-  await button(tablet, "Enable Atlas").tap();
-  await button(tablet, "Run speaking round").tap();
+  if (wholeGame) {
+    await tablet.getByLabel("Automate whole game").check();
+    await button(tablet, "Close").tap();
+    await button(tablet, "Start Auto").tap();
+  } else {
+    await button(tablet, "Enable Atlas").tap();
+    await button(tablet, "Run speaking round").tap();
+  }
   await mac.waitForFunction(() => window.meter.starts === 5);
+  await tablet.waitForTimeout(1200); // First clip ended; second must still gate the clock.
   assert.equal(await button(tablet, "Pause timer").count(), 0);
   await button(tablet, "Pause timer").waitFor();
   assert.match(await button(tablet, "Pause timer").innerText(), /60/);
-  await button(tablet, "Pause timer").tap();
-  await button(tablet, "Resume timer").tap();
+  await button(tablet, wholeGame ? "Pause Auto" : "Pause timer").tap();
+  await button(tablet, "Resume timer").waitFor();
+  // The timer face reserves two taps within 350 ms for reset, not resume.
+  if (!wholeGame) await tablet.waitForTimeout(400);
+  await button(tablet, wholeGame ? "Resume Auto" : "Resume timer").tap();
+  await button(tablet, "Pause timer").waitFor();
+  assert.equal(
+    await button(tablet, "Pause timer").count(),
+    1,
+    "Expected a running countdown after resume",
+  );
   await mac.waitForFunction(() => window.meter.starts === 7, null, { timeout: 70000 });
   assert.equal(saved.at(-1)?.game.currentTurnIndex ?? 0, 0);
   await mac.waitForFunction(() => window.meter.starts === 9);
@@ -254,6 +405,10 @@ try {
     ["game.checkpointed", "turn.completed"],
   );
   assert.deepEqual(replayGameLog(state.initialGame, state.events).game, state.game);
+  if (wholeGame) {
+    assert.equal(await button(tablet, "Pause Auto").count(), 1);
+    assert.doesNotMatch(JSON.stringify(state), /whole-game|autoHost|observation/);
+  }
   await button(tablet, "Mute Atlas").tap();
   assert.equal(await button(tablet, "Stop automation").count(), 0);
   assert.equal(await button(tablet, "Pause timer").count(), 1);
@@ -285,6 +440,13 @@ try {
   await mac.getByLabel("Everyone has agreed to recording").check();
   await button(tablet, "Start recording").tap();
   await button(tablet, "Stop recording").waitFor();
+  if (wholeGame) {
+    await tablet.reload();
+    await button(tablet, "Start Auto").waitFor();
+    assert.equal(await button(tablet, "Start Auto").isDisabled(), true);
+    assert.equal(await button(tablet, "Pause Auto").count(), 0);
+    assert.equal(await tablet.evaluate(() => window.meter.mic), 0);
+  }
   await tablet.close();
   await mac.waitForFunction(() => window.meter.tracks[0].readyState === "ended");
   await button(mac, "Forget saved voice").click();
@@ -294,15 +456,10 @@ try {
   assert.equal(await button(mac, "Show pairing code").isDisabled(), true);
   assert.deepEqual(errors, []);
   console.log(
-    `Paired two Chromium contexts. Silent until requested, 3 Mac clips cancelled. Timed a full speech, warned, called time, saved and replayed one handover, started the second clock. Synthetic recording decoded (${duration.toFixed(2)} s), mute independent, disconnect stopped capture, voice restored and forgotten.`,
+    `Paired two Chromium contexts (${wholeGame ? "whole game" : "one round"}). Silent until requested, 3 Mac clips cancelled. Timed a full speech, warned, called time, saved and replayed one handover, started the second clock. Synthetic recording decoded (${duration.toFixed(2)} s), mute independent, disconnect stopped capture, voice restored and forgotten.`,
   );
 } catch (error) {
   console.error(errors);
-  for (const page of [mac, tablet])
-    if (page && !page.isClosed())
-      console.error(
-        (await page.locator("body").innerText()).replace(/\d{6}/g, "[code]").slice(0, 500),
-      );
   throw error;
 } finally {
   await browser.close();

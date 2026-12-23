@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getAuthSession, listClubs, type Club } from "../../api/client.js";
 import { I18nProvider, useMessages } from "../../i18n/I18nProvider.js";
 import { connect, type Command, type Link, type Peer } from "./link.js";
+import { CuePace, soundCheck } from "./CuePace.js";
 import { messages } from "./messages.js";
 import { AtlasAudio, readVoice, type Voice } from "./playback.js";
 import { forgetRoomVoice, loadRoomVoice, rememberRoomVoice } from "./recording.js";
@@ -107,6 +108,10 @@ function Station({
   const { t: label } = useMessages(labels);
   const owner = JSON.stringify([peer.club, peer.manager]);
   const [audio] = useState(() => new AtlasAudio());
+  const [brisk, setBrisk] = useState(false);
+  useLayoutEffect(() => {
+    audio.brisk = brisk;
+  }, [audio, brisk]);
   const [pack, setPack] = useState<{ voice: Voice; raw: string }>();
   const [remembered, setRemembered] = useState(false);
   const [busy, setBusy] = useState(true);
@@ -175,6 +180,7 @@ function Station({
   };
   async function pair() {
     if (!pack || phase !== "idle" || busy) return;
+    audio.cancel();
     const ticket = ++generation.current;
     setPhase("waiting");
     setError("");
@@ -245,6 +251,7 @@ function Station({
     }
   }
   async function load(file: File) {
+    audio.cancel();
     setBusy(true);
     setError("");
     try {
@@ -290,6 +297,30 @@ function Station({
         <strong>
           {t("voice")} · {t(pack.voice.language)} · {t(pack.voice.tone)}
         </strong>
+      )}
+      {pack && (
+        <div className="atlas-actions">
+          <CuePace brisk={brisk} onChange={setBrisk} />
+          {phase === "idle" && (
+            <>
+              <button
+                type="button"
+                disabled={locked}
+                onClick={() => {
+                  setError("");
+                  void audio
+                    .play(pack.voice.clips, soundCheck)
+                    .catch(() => setError(t("soundError")));
+                }}
+              >
+                {t("test")}
+              </button>
+              <button type="button" onClick={() => audio.cancel()}>
+                {t("silence")}
+              </button>
+            </>
+          )}
+        </div>
       )}
       {phase === "idle" ? (
         <>

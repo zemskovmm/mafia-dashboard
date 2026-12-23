@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SharedGlassContext } from "../theme/SharedGlassContext.js";
-import { TimerControls } from "./TimerControls.js";
+import { createRef } from "react";
+import { TimerControls, type TimerControlsHandle } from "./TimerControls.js";
 
 interface FakeOscillator {
   readonly frequency: { value: number };
@@ -81,6 +82,27 @@ afterEach(() => {
 });
 
 describe("TimerControls", () => {
+  it("only pauses and resumes the exact owned countdown", () => {
+    vi.useFakeTimers();
+    const ref = createRef<TimerControlsHandle>();
+    render(<TimerControls ref={ref} />);
+    const owner = Symbol();
+    act(() => ref.current!.start(60, owner));
+    act(() => vi.advanceTimersByTime(37000));
+    act(() => {
+      expect(ref.current!.freeze(owner, true)).toBe(true);
+    });
+    act(() => vi.advanceTimersByTime(40000));
+    expect(screen.getByLabelText("Resume timer")).toHaveTextContent("23");
+    expect(ref.current!.freeze(Symbol(), false)).toBe(false);
+    act(() => {
+      expect(ref.current!.freeze(owner, false)).toBe(true);
+    });
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByLabelText("Pause timer")).toHaveTextContent("22");
+    fireEvent.click(screen.getByLabelText("Start 20 second timer"));
+    expect(ref.current!.freeze(owner, true)).toBe(false);
+  });
   it("keeps the countdown in the same grid cell through preset, pause and reset", () => {
     render(<TimerControls />);
     const face = screen.getByRole("button", { name: "Timer face" });

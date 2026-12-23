@@ -17,10 +17,13 @@ import { usePlayerDisplayName } from "../players/player-display.js";
 import { calls, groups, speechKey } from "./calls.js";
 import { AtlasAudio, readVoice, type Voice } from "./playback.js";
 import type { AtlasBinding, AtlasHandle, PracticeSession, VoiceSettings } from "./clock.js";
+import { CuePace, soundCheck } from "./CuePace.js";
 import { messages } from "./messages.js";
 import { useRoom } from "./useRoom.js";
 import { useController } from "./useController.js";
-import { useSpeakingRound } from "./useSpeakingRound.js";
+import { blocked, useSpeakingRound } from "./useSpeakingRound.js";
+import { GameHost, type Status } from "./gameHost.js";
+import { readWholeGame, writeWholeGame } from "./hostPreference.js";
 import type { TimerControlsHandle } from "../timer/TimerControls.js";
 import "./atlas.css";
 
@@ -40,13 +43,20 @@ export function AtlasControls({
   const display = usePlayerDisplayName();
   const [open, setOpen] = useState(false);
   const [enabled, setEnabled] = useState(false);
+  const owner = binding.practice || binding.initialVoices ? null : binding.owner;
+  const [whole, setWhole] = useState(() => readWholeGame(owner));
+  const [transient, setTransient] = useState(false);
+  const [status, setStatus] = useState<Status>("autoReady");
+  const [host] = useState(() => new GameHost(setStatus));
+  const [occupied, setOccupied] = useState(false);
   const [audio] = useState(() => new AtlasAudio());
   const [local, setLocal] = useState<VoiceSettings>(() => ({
     voices: new Map(binding.initialVoices?.map((v) => [voiceId(v), v])),
     choice: binding.initialVoices?.[0] ? voiceId(binding.initialVoices[0]) : "",
     flags: new Set(groups),
+    brisk: false,
   }));
-  const { voices, choice, flags } = binding.practice?.settings ?? local;
+  const { voices, choice, flags, brisk } = binding.practice?.settings ?? local;
   const update = binding.practice?.update ?? setLocal;
   const [Practice, setPractice] = useState<ComponentType<PracticeSession> | null>(null);
   const [opening, setOpening] = useState(false);
@@ -58,12 +68,13 @@ export function AtlasControls({
   const importing = useRef(0);
   const live = binding.live && !hidden;
   const resetOutput = useCallback(() => {
+    host.stop();
     epoch.current++;
     armed.current = null;
     audio.cancel();
     setEnabled(false);
     setError(null);
-  }, [audio]);
+  }, [audio, host]);
   const mac = useController(binding.peer, hidden, live, resetOutput);
   const room = useRoom(
     binding.owner,
@@ -87,9 +98,10 @@ export function AtlasControls({
     silenceOutput();
   }, [silenceOutput]);
   const mute = useCallback(() => {
+    host.stop();
     cancel();
     setEnabled(false);
-  }, [cancel]);
+  }, [cancel, host]);
   const failure = useCallback(() => {
     mute();
     setError("soundError");
@@ -161,13 +173,14 @@ export function AtlasControls({
       if (ticket === epoch.current) setOpening(false);
     }
   };
-  const enable = async () => {
+  const enable = async (start = false) => {
     cancel();
     const ticket = epoch.current;
     try {
       if (!mac.paired) await audio.unlock();
       if (ticket === epoch.current) {
         setEnabled(true);
+        if (start) host.start();
         setError(null);
         setOpen(false);
       }
@@ -179,8 +192,12 @@ export function AtlasControls({
     if (!keys.length || document.hidden) return;
     if (mac.paired) mac.play(keys, ended);
     else if (!mac.busy && voice) {
+      audio.brisk = brisk;
       const playing = ended ? audio.play(voice.clips, keys, ended) : audio.play(voice.clips, keys);
-      void playing.catch(failure);
+      const ticket = epoch.current;
+      void playing.catch(() => {
+        if (ticket === epoch.current) failure();
+      });
     }
   };
   const announce = (state: GameState, keys: string[], ended?: () => void) =>
@@ -203,20 +220,58 @@ export function AtlasControls({
     flags.has(game?.phase === "car-crash" ? "voting" : "day");
   const round = useSpeakingRound(
     game,
-    canRun ? binding.advance : undefined,
+    canRun && !whole ? binding.advance : undefined,
     timer,
     announce,
     silenceOutput,
   );
   const stopRound = round.stop;
+  const playing = status !== "autoReady" && status !== "complete" && status !== "paused";
+  useEffect(() => {
+    if (!playing) return;
+    const observer = new MutationObserver(() => {
+      if (host.running && !document.hidden && blocked()) host.pause();
+    });
+    // Host dialogs are portalled to the body, and may open after mounting.
+    observer.observe(document.body, { childList: true });
+    observer.observe(document.documentElement, {
+      subtree: true,
+      attributeFilter: ["open", "aria-modal"],
+    });
+    return () => observer.disconnect();
+  }, [host, playing]);
+  const problem =
+    !live || !binding.auto || loading
+      ? "unavailableHost"
+      : mac.busy && (!mac.completion || !ready)
+        ? "needPeer"
+        : !ready
+          ? "needVoice"
+          : !groups.every((g) => flags.has(g))
+            ? "needGroups"
+            : null;
+  const reason = problem ?? (occupied && !playing && status !== "paused" ? "needClock" : null);
+  const label = playing ? "pauseHost" : status === "paused" ? "resumeHost" : "startHost";
   useLayoutEffect(() => {
+    host.update({
+      host: whole && !problem ? binding.auto : undefined,
+      timer,
+      announce,
+      silence: silenceOutput,
+      failure,
+    });
+    if (!host.active) setOccupied(!!timer.current?.occupied());
+  });
+  useLayoutEffect(() => {
+    host.stop();
     stopRound();
     cancel();
     if (hidden) setOpen(false);
-  }, [cancel, stopRound, hidden, live, binding.reset]);
+  }, [cancel, host, stopRound, hidden, live, binding.reset]);
   useEffect(() => {
     const silence = () => {
       if (document.hidden) {
+        host.stop();
         stopRound();
         cancel();
         setOpening(false);
@@ -225,14 +280,19 @@ export function AtlasControls({
     document.addEventListener("visibilitychange", silence);
     return () => {
       document.removeEventListener("visibilitychange", silence);
+      host.stop();
       cancel();
       audio.dispose();
     };
-  }, [audio, cancel, stopRound]);
+  }, [audio, cancel, host, stopRound]);
   useImperativeHandle<AtlasHandle, AtlasHandle>(binding.control, () => ({
+    confirmCount(count, commit) {
+      host.confirm(count, commit);
+    },
     transition(before, after) {
       if (!live || !enabled || !ready || document.hidden) return;
       try {
+        if (host.transition(before, after)) return;
         if (round.handover(after)) return;
         const cues = calls(before, after);
         const privateStep = before?.phase.startsWith("night-") && after.phase.startsWith("night-");
@@ -252,6 +312,9 @@ export function AtlasControls({
       }
     },
     timer(event) {
+      if (event === "start" || event === "cancel" || event === "expiry")
+        setOccupied(event === "start");
+      if (host.timer(event)) return;
       if (event === "start" || event === "cancel" || event === "expiry") {
         if (round.clock(event)) {
           armed.current = null;
@@ -333,15 +396,38 @@ export function AtlasControls({
           data-paired={mac.paired || undefined}
           aria-describedby={issue && !open ? alertId : undefined}
           title={issue || undefined}
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            host.pause();
+            setOpen(true);
+          }}
         >
           {t("brand")}
           {issue && !open && <span aria-hidden>{room.warning ? t("recAlert") : "⚠"}</span>}
         </button>
         {!open && (
           <>
-            {enabled ? off : (binding.initialVoices || binding.practice) && voice && live && on}
-            {(round.available || round.active) && (
+            {enabled
+              ? off
+              : !whole && (binding.initialVoices || binding.practice) && voice && live && on}
+            {whole && (
+              <button
+                type="button"
+                className="atlas-enable atlas-auto"
+                aria-label={t(label)}
+                title={t(reason ?? label)}
+                disabled={!playing && (!!reason || status === "complete")}
+                onClick={() => {
+                  if (playing) host.pause();
+                  else if (enabled) {
+                    cancel();
+                    host.start();
+                  } else void enable(true);
+                }}
+              >
+                {t(label)}
+              </button>
+            )}
+            {!whole && (round.available || round.active) && (
               <button
                 type="button"
                 aria-label={t(round.active ? "stopRound" : "runRound")}
@@ -358,10 +444,15 @@ export function AtlasControls({
               </button>
             )}
             {recording}
+            {whole && (
+              <small className="atlas-host-status" role="status">
+                {t(reason ?? status)}
+              </small>
+            )}
             {warning}
           </>
         )}
-        {live && enabled && flags.has("night") && game?.phase.startsWith("night-") && (
+        {!playing && live && enabled && flags.has("night") && game?.phase.startsWith("night-") && (
           <>
             <button
               type="button"
@@ -381,7 +472,7 @@ export function AtlasControls({
             </button>
           </>
         )}
-        {live && enabled && flags.has("voting") && count !== undefined && (
+        {!playing && live && enabled && flags.has("voting") && count !== undefined && (
           <>
             <button
               type="button"
@@ -431,10 +522,21 @@ export function AtlasControls({
         >
           <div className="atlas-actions">
             {enabled ? off : on}
+            {mac.paired ? (
+              <small>{t("macPace")}</small>
+            ) : (
+              !mac.busy &&
+              voice && (
+                <CuePace
+                  brisk={brisk}
+                  onChange={(value) => update((previous) => ({ ...previous, brisk: value }))}
+                />
+              )
+            )}
             <button
               type="button"
               disabled={!ready || !live || loading}
-              onClick={() => play(["morning", "player1", "minute"])}
+              onClick={() => play(soundCheck)}
             >
               {t("test")}
             </button>
@@ -495,6 +597,22 @@ export function AtlasControls({
               </select>
             </label>
           )}
+          <label>
+            <input
+              type="checkbox"
+              checked={whole}
+              onChange={(event) => {
+                const value = event.currentTarget.checked;
+                host.stop();
+                stopRound();
+                cancel();
+                setWhole(value);
+                setTransient(!!owner && !writeWholeGame(owner, value));
+              }}
+            />
+            {t("wholeGame")}
+          </label>
+          {transient && <small role="status">{t("onlySession")}</small>}
           <fieldset>
             <legend>{t("auto")}</legend>
             <div className="atlas-groups">
@@ -517,7 +635,7 @@ export function AtlasControls({
               ))}
             </div>
           </fieldset>
-          <small>{t(binding.practice ? "practiceManual" : "manual")}</small>
+          <small>{t(whole ? "guideHost" : binding.practice ? "practiceManual" : "manual")}</small>
           {!binding.practice && !mac.busy && room.settings}
         </FederationJudgeDialog>
       )}

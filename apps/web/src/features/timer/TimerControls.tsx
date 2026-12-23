@@ -18,7 +18,10 @@ import { ActivationGlassSweep } from "../theme/ActivationGlassSweep.js";
 import "./TimerControls.css";
 
 export interface TimerControlsHandle {
-  start(seconds: 10 | 20 | 30 | 60): void;
+  start(seconds: 10 | 20 | 30 | 60, owner?: symbol): void;
+  freeze(owner: symbol, paused: boolean): boolean;
+  occupied(): boolean;
+  clearOwned(owner: symbol): void;
 }
 
 const scheduleFaintChime = (context: AudioContext, seconds: number): OscillatorNode => {
@@ -79,7 +82,9 @@ export const TimerControls = forwardRef<TimerControlsHandle>((_, ref) => {
     }
   };
 
-  const start = (seconds: 10 | 20 | 30 | 60) => {
+  const clockOwner = useRef<symbol | undefined>(undefined);
+  const start = (seconds: 10 | 20 | 30 | 60, owner?: symbol) => {
+    clockOwner.current = owner;
     lastPointerTapRef.current = null;
     cancelScheduledWarning();
     const now = Date.now();
@@ -90,8 +95,6 @@ export const TimerControls = forwardRef<TimerControlsHandle>((_, ref) => {
     setTimer(reading.timer);
     setRemaining(reading.remainingSeconds);
   };
-
-  useImperativeHandle(ref, () => ({ start }));
 
   useEffect(() => cancelScheduledWarning, [cancelScheduledWarning]);
 
@@ -117,14 +120,14 @@ export const TimerControls = forwardRef<TimerControlsHandle>((_, ref) => {
     return () => window.clearInterval(interval);
   }, [timer?.status]);
 
-  const toggle = () => {
+  const toggle = (manual = true) => {
     if (timer === null || timer.status === "expired") {
       return;
     }
     cancelScheduledWarning();
     const now = Date.now();
     const reading = readCountdown(toggleCountdown(timer, now), now);
-    if (reading.timer.status === "paused") atlas?.current?.timer("pause");
+    if (manual && reading.timer.status === "paused") atlas?.current?.timer("pause");
     if (reading.timer.status === "running" && !reading.timer.warningEmitted) {
       scheduleWarning((reading.timer.endsAt - now) / 1_000);
     }
@@ -133,6 +136,23 @@ export const TimerControls = forwardRef<TimerControlsHandle>((_, ref) => {
   };
 
   const signal = timer?.status === "running" || timer?.status === "paused" ? timer.status : null;
+  useImperativeHandle(ref, () => ({
+    start,
+    occupied: () => signal !== null,
+    freeze(owner, paused) {
+      if (clockOwner.current !== owner || signal !== (paused ? "running" : "paused")) return false;
+      if (timer && readCountdown(timer, Date.now()).timer.status === "expired") return false;
+      toggle(false);
+      return true;
+    },
+    clearOwned(owner) {
+      if (clockOwner.current !== owner) return;
+      clockOwner.current = undefined;
+      cancelScheduledWarning();
+      setTimer(null);
+      setRemaining(0);
+    },
+  }));
   return (
     <section className="timer-panel" aria-label={t("timer.controls")}>
       <div className="timer-side-presets">
@@ -174,6 +194,7 @@ export const TimerControls = forwardRef<TimerControlsHandle>((_, ref) => {
             ) {
               lastPointerTapRef.current = null;
               cancelScheduledWarning();
+              clockOwner.current = undefined;
               atlas?.current?.timer("cancel");
               setTimer(null);
               setRemaining(0);

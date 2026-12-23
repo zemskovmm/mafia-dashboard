@@ -23,6 +23,8 @@ import { projectPlayerActions } from "../game/player-action-presentation.js";
 import { PlayerDirectoryProvider } from "../players/player-display.js";
 import type { AtlasHandle, PracticeSession } from "./clock.js";
 import type { Voice } from "./playback.js";
+import { routine } from "./routine.js";
+import { HostBallot } from "./HostBallot.js";
 import { acceptPractice, position, profiles, type Practice, type Scenario } from "./practice.js";
 import { rehearsalMessages } from "./rehearsalMessages.js";
 import "./practice.css";
@@ -166,23 +168,25 @@ function PracticeTable({ voices, session }: WorkspaceProps) {
         )}
       </div>
       {practice ? (
-        <GameScreen
-          game={practice.game}
-          key={generation}
-          sessionLabel={t("practice")}
-          gameName={t("brand")}
-          hostName={t("host")}
-          privacyHidden={masked}
-          hostView={view}
-          onHostViewChange={setView}
-          phaseControlsTarget={target}
-          historyFrames={practice.frames}
-          playerPresentation={projectPlayerActions(practice.frames, practice.game)}
-          onGameChange={(game) => show({ ...practice, previous: practice, game })}
-          onEvent={() => undefined}
-          onAcceptedEvent={accept}
-          onFinishGame={() => setLeaving(true)}
-        />
+        <HostBallot control={control}>
+          <GameScreen
+            game={practice.game}
+            key={generation}
+            sessionLabel={t("practice")}
+            gameName={t("brand")}
+            hostName={t("host")}
+            privacyHidden={masked}
+            hostView={view}
+            onHostViewChange={setView}
+            phaseControlsTarget={target}
+            historyFrames={practice.frames}
+            playerPresentation={projectPlayerActions(practice.frames, practice.game)}
+            onGameChange={(game) => show({ ...practice, previous: practice, game })}
+            onEvent={() => undefined}
+            onAcceptedEvent={accept}
+            onFinishGame={() => setLeaving(true)}
+          />
+        </HostBallot>
       ) : (
         <main className="practice-lobby">
           <p className="eyebrow">{t("label")}</p>
@@ -230,6 +234,20 @@ function PracticeTable({ voices, session }: WorkspaceProps) {
           live: true,
           reset: generation,
           control,
+          auto: leaving
+            ? undefined
+            : {
+                current: () =>
+                  current.current?.frames.at(-1)?.after ?? current.current?.game ?? null,
+                allows(expected) {
+                  return current.current === practice && this.current() === expected;
+                },
+                request(expected, trigger) {
+                  if (!this.allows(expected)) return;
+                  const draft = routine(expected, trigger);
+                  if (draft) accept(draft);
+                },
+              },
           advance:
             practice && !leaving
               ? (seat) => {

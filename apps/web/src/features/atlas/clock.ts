@@ -7,10 +7,12 @@ import {
 } from "react";
 import type { GameState } from "@mafia/game-domain";
 import type { Group } from "./calls.js";
+import type { Trigger } from "./routine.js";
 import type { Voice } from "./playback.js";
 import type { Peer } from "./link.js";
 
 export interface VoiceSettings {
+  brisk: boolean;
   voices: Map<string, Voice>;
   choice: string;
   flags: Set<Group>;
@@ -23,12 +25,19 @@ export interface PracticeSession {
   onExit: () => void;
 }
 
+export interface RoutineHost {
+  current(): GameState | null;
+  allows(expected: GameState): boolean;
+  request(expected: GameState, trigger: Trigger): void;
+}
 export interface AtlasHandle {
+  confirmCount?(count: number, commit: () => void): void;
   transition(before: GameState | null, after: GameState): void;
   timer(event: "start" | "warning" | "expiry" | "pause" | "cancel"): void;
 }
 export interface AtlasBinding {
   peer?: Peer;
+  auto?: RoutineHost;
   /** Same synchronous, guarded action as the host's Next player button. */
   advance?: (seat: number) => void;
   /** Optional local voices in a standalone rehearsal, never server data. */

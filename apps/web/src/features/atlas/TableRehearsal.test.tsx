@@ -49,6 +49,316 @@ it("runs the actual ten-seat table with the host's own nominations and no sessio
   expect(network).not.toHaveBeenCalled();
 });
 
+it("runs a whole-game opening without treating the sleep cue as confirmation", async () => {
+  const calls = await withVoice();
+  tap("Atlas");
+  fireEvent.click(screen.getByRole("checkbox", { name: "Automate whole game" }));
+  tap("Close");
+  vi.useFakeTimers();
+  const ended = () => {
+    const finish = vi.mocked(AtlasAudio.prototype.play).mock.calls.at(-1)?.[2];
+    if (!finish) throw Error("expected acknowledged playback");
+    act(() => finish());
+  };
+  tap("Start Auto");
+  tap("From the beginning");
+  expect(calls().at(-1)).toEqual(["planning"]);
+  expect(screen.queryByLabelText("Pause timer")).toBeNull();
+  ended();
+  expect(button("Pause timer")).toHaveTextContent("60");
+  act(() => vi.advanceTimersByTime(60000));
+  expect(calls().at(-1)).toEqual(["sleep"]);
+  ended();
+  act(() => vi.advanceTimersByTime(30000));
+  expect(button("Mafia asleep")).toBeEnabled();
+  tap("Mafia asleep");
+  expect(calls().at(-1)).toEqual(["greeting"]);
+  ended();
+  expect(button("Pause timer")).toHaveTextContent("10");
+  act(() => vi.advanceTimersByTime(10000));
+  expect(calls().at(-1)).toEqual(["opening", "player1", "minute"]);
+  ended();
+  expect(button("Pause timer")).toHaveTextContent("60");
+  expect(button("Pause Auto")).toBeEnabled();
+});
+
+async function wholeGame(scenario: string) {
+  const calls = await withVoice();
+  tap(scenario);
+  tap("Atlas");
+  fireEvent.click(screen.getByLabelText("Automate whole game"));
+  tap("Close");
+  vi.useFakeTimers();
+  tap("Start Auto");
+  const last = () => vi.mocked(AtlasAudio.prototype.play).mock.calls.at(-1)![2]!;
+  const end = () => act(() => last()());
+  const tick = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+  return { calls, last, end, tick };
+}
+
+it("whole-game pauses at the remaining time, respects corrections and cancels on mute", async () => {
+  const { calls, end, last, tick } = await wholeGame("Ballot · 7 and 8");
+  end();
+  tick(37000);
+  tap("Pause Auto");
+  tick(40000);
+  expect(button("Resume timer")).toHaveTextContent("23");
+  tap("Resume Auto");
+  tick(23000);
+  expect(calls().at(-1)).toEqual(["expiry"]);
+  const expiry = last();
+  end();
+  act(() => expiry());
+  expect(calls().at(-1)).toEqual(["voting", "player7", "player8", "vote7"]);
+  end();
+  tick(999);
+  expect(calls().at(-1)).not.toEqual(["stop"]);
+  tick(1);
+  expect(calls().at(-1)).toEqual(["stop"]);
+  const stale = last();
+  tap("Mute Atlas");
+  act(() => stale());
+  tick(90000);
+  expect(button("Vote as № 1 for № 7")).toBeEnabled();
+  expect(button("Start Auto")).toBeEnabled();
+});
+
+it("whole-game waits for private readbacks and the next day’s sole nominee acceptance", async () => {
+  const { calls, end, tick } = await wholeGame("Night checks");
+  end();
+  tick(60000);
+  end();
+  expect(calls().at(-1)).toEqual(["night"]);
+  end();
+  tick(5000);
+  tap("Evaluate Mafia shots");
+  tick(30000);
+  expect(calls().at(-1)).toEqual(["night"]);
+  tap("Continue night");
+  expect(calls().at(-1)).toEqual(["don"]);
+  end();
+  tap("Don check № 10");
+  tap("Don check");
+  tap("Proceed to Sheriff check");
+  tick(9999);
+  expect(calls().at(-1)).toEqual(["don"]);
+  tick(1);
+  expect(calls().at(-1)).toEqual(["sheriff"]);
+  end();
+  tick(10000);
+  expect(calls().at(-1)).toEqual(["sheriff"]);
+  tap("Sheriff check № 5");
+  tap("Sheriff check");
+  tap("Continue night");
+  tick(1);
+  expect(calls().at(-1)).toEqual(["morning", "player2", "minute"]);
+  for (const seat of [2, 3, 4, 5, 6, 7, 8, 9, 10, 1]) {
+    expect(calls().at(-1)?.slice(-2)).toEqual([`player${seat}`, "minute"]);
+    end();
+    if (seat === 2) tap("Nominate № 7");
+    tick(60000);
+    end();
+  }
+  tick(30000);
+  expect(calls().at(-1)).toEqual(["expiry"]);
+  expect(button("Pause Auto")).toBeEnabled();
+  tap("Accept sole nominee departure");
+  expect(calls().at(-1)).toEqual(["player7", "farewell"]);
+  expect(button("Pause Auto")).toBeEnabled();
+});
+
+it("whole-game cannot take over a manual clock or replay a late introduction", async () => {
+  const { calls, last, tick } = await wholeGame("Ballot · 7 and 8");
+  const intro = last();
+  tap("Start 20 second timer");
+  act(() => intro());
+  expect(button("Pause timer")).toHaveTextContent("20");
+  expect(button("Start Auto")).toBeDisabled();
+  tick(20000);
+  expect(button("Begin voting")).toBeEnabled();
+  expect(calls().flat()).not.toContain("voting");
+});
+
+it("whole-game never spends a paused night slot or infers Best Move at timeout", async () => {
+  const { calls, end, tick } = await wholeGame("Night checks");
+  end();
+  tick(60000);
+  end();
+  end();
+  tap("Assign all Mafia shots to № 3");
+  tap("Evaluate Mafia shots");
+  tick(30000);
+  expect(calls().at(-1)).toEqual(["night"]);
+  tap("Continue night");
+  expect(calls().at(-1)).toEqual(["don"]);
+  end();
+  tick(3000);
+  tap("Pause Auto");
+  tick(40000);
+  tap("Resume Auto");
+  tick(6999);
+  expect(calls().at(-1)).toEqual(["don"]);
+  tick(1);
+  expect(calls().at(-1)).toEqual(["sheriff"]);
+  end();
+  tick(10000);
+  tap("Skip Don check");
+  tap("Skip Sheriff check");
+  tick(1);
+  expect(button("Pause timer")).toHaveTextContent("20");
+  tick(40000);
+  expect(button("Skip Best Move")).toBeEnabled();
+  expect(calls().at(-1)).toEqual(["sheriff"]);
+  tap("Skip Best Move");
+  tick(1);
+  expect(calls().at(-1)).toEqual(["morning", "player3", "farewell"]);
+  end();
+  tick(60000);
+  end();
+  expect(calls().at(-1)).toEqual(["player2", "minute"]);
+});
+
+it("whole-game holds early private completion until both public slots finish", async () => {
+  const { calls, end, tick } = await wholeGame("Night checks");
+  end();
+  tick(60000);
+  end();
+  end();
+  tap("Assign all Mafia shots to № 3");
+  tap("Evaluate Mafia shots");
+  tap("Continue night");
+  end();
+  tap("Skip Don check");
+  tap("Skip Sheriff check");
+  tap("Skip Best Move");
+  tick(10000);
+  expect(calls().at(-1)).toEqual(["sheriff"]);
+  end();
+  tick(10001);
+  expect(calls().at(-1)).toEqual(["morning", "player3", "farewell"]);
+});
+
+it.each(["settings", "mute", "timeout", "hidden"])(
+  "whole-game drops a late call on %s",
+  async (reason) => {
+    const { last, tick } = await wholeGame("Night checks");
+    const intro = last();
+    if (reason === "settings") {
+      tap("Atlas");
+      tap("Close");
+    }
+    if (reason === "mute") tap("Mute Atlas");
+    if (reason === "timeout") tick(21000);
+    if (reason === "hidden") {
+      const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      hidden.mockReturnValue(false);
+    }
+    act(() => intro());
+    expect(screen.queryByLabelText("Pause timer")).toBeNull();
+    expect(button("Begin night")).toBeEnabled();
+    expect(screen.queryByLabelText("Pause Auto")).toBeNull();
+  },
+);
+
+it("whole-game covers ten seats, a tie, revote, farewell and next day with one Start", async () => {
+  const network = vi.fn();
+  vi.stubGlobal("fetch", network);
+  const { calls, end, tick } = await wholeGame("From the beginning");
+  end();
+  tick(60000);
+  end();
+  tap("Mafia asleep");
+  end();
+  tick(10000);
+  const speech = (seconds: number) => {
+    tick(seconds * 1000);
+    expect(calls().at(-1)).toEqual(["expiry"]);
+    end();
+  };
+  for (let seat = 1; seat <= 10; seat++) {
+    expect(calls().at(-1)?.slice(-2)).toEqual([`player${seat}`, "minute"]);
+    end();
+    if (seat === 1) tap("Nominate № 7");
+    if (seat === 2) tap("Nominate № 8");
+    speech(60);
+  }
+  const stop = () => {
+    end();
+    tick(1000);
+    expect(calls().at(-1)).toEqual(["stop"]);
+    end();
+  };
+  const ballot = (n: number) => {
+    stop();
+    for (let seat = 1; seat <= n; seat++) tap(`Vote as № ${seat} for № 7`);
+    tap("Next candidate");
+    expect(calls().at(-1)).toEqual([`count${n}`]);
+    end();
+    expect(calls().at(-1)).toEqual(["vote8"]);
+    stop();
+    tap("Finish voting");
+    expect(calls().at(-1)).toEqual([`count${10 - n}`]);
+    end();
+  };
+  expect(calls().at(-1)).toEqual(["voting", "player7", "player8", "vote7"]);
+  ballot(5);
+  expect(calls().at(-1)).toEqual(["tie", "player7", "short"]);
+  end();
+  speech(30);
+  end();
+  speech(30);
+  expect(calls().at(-1)).toEqual(["repeat", "player7", "player8", "vote7"]);
+  ballot(4);
+  expect(calls().at(-1)).toEqual(["player8", "farewell"]);
+  end();
+  speech(60);
+  expect(calls().at(-1)).toEqual(["night"]);
+  end();
+  tap("Evaluate Mafia shots");
+  tap("Continue night");
+  expect(calls().at(-1)).toEqual(["don"]);
+  end();
+  tick(10000);
+  expect(calls().at(-1)).toEqual(["sheriff"]);
+  end();
+  tick(10000);
+  for (const role of ["Don", "Sheriff"]) {
+    const skip = screen.queryByLabelText(`Skip ${role} check`);
+    if (skip) fireEvent.click(skip);
+  }
+  tick(1);
+  expect(calls().at(-1)).toEqual(["morning", "player2", "minute"]);
+  end();
+  speech(60);
+  expect(calls().at(-1)).toEqual(["player3", "minute"]);
+  expect(button("Pause Auto")).toBeEnabled();
+  expect(network).not.toHaveBeenCalled();
+}, 15000);
+
+it("whole-game drops the authorized count after a voter correction, then accepts a fresh review", async () => {
+  const { calls, end, tick, last } = await wholeGame("Ballot · 7 and 8");
+  end();
+  tick(60000);
+  end();
+  end();
+  tick(1000);
+  end();
+  tap("Vote as № 1 for № 7");
+  tap("Next candidate");
+  expect(calls().at(-1)).toEqual(["count1"]);
+  const old = last();
+  tap("Vote as № 2 for № 7");
+  act(() => old());
+  expect(button("Next candidate")).toBeEnabled();
+  tap("Next candidate");
+  expect(calls().at(-1)).toEqual(["count2"]);
+  end();
+  expect(calls().at(-1)).toEqual(["vote8"]);
+});
+
 it("times a delegated speaking round from the end of each call and stops before voting", async () => {
   const calls = await withVoice();
   const finishCall = () => {

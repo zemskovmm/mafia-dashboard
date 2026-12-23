@@ -1,10 +1,11 @@
-import { useState } from "react";
-import { screen, within } from "@testing-library/react";
+import { useState, type ContextType } from "react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import * as domain from "@mafia/game-domain";
 import type { CanonicalGameEventDraft, GameLogEntry, GameState } from "@mafia/game-domain";
 import { namedProfiles, renderWithProfiles } from "../../test-player-directory.js";
+import { BallotConfirmation } from "../atlas/BallotConfirmation.js";
 import { GameScreen } from "../game/GameScreen.js";
 import type { HostView } from "../game/host-view-preferences.js";
 
@@ -48,7 +49,12 @@ const collectiveDecision = (): GameState => {
   return finishTie(game);
 };
 
-const mount = (view: HostView, initial = collectiveDecision(), preview = false) => {
+const mount = (
+  view: HostView,
+  initial = collectiveDecision(),
+  preview = false,
+  confirm: ContextType<typeof BallotConfirmation> = null,
+) => {
   const baseline = domain.createInitialGameBaseline(initial);
   const root = domain.createGameLogEntry({
     gameId: "collective-card-regression",
@@ -97,7 +103,12 @@ const mount = (view: HostView, initial = collectiveDecision(), preview = false) 
       />
     );
   };
-  renderWithProfiles(<Harness />, namedProfiles("p-"));
+  renderWithProfiles(
+    <BallotConfirmation.Provider value={confirm}>
+      <Harness />
+    </BallotConfirmation.Provider>,
+    namedProfiles("p-"),
+  );
   return {
     game: () => displayed,
     accepted,
@@ -109,6 +120,64 @@ const card = (seat: number) =>
     name: `Vote as Player ${seat} to eliminate all car-crash players`,
   });
 const count = () => screen.getByRole("status", { name: "Car-crash decision" });
+
+it.each([0, 2, 5, 6])("confirms %i hands once across a view switch", async (hands) => {
+  const user = userEvent.setup();
+  const confirm = vi.fn<(count: number, commit: () => void) => void>();
+  const h = mount("table", collectiveDecision(), false, confirm);
+  for (let seat = 1; seat <= hands; seat++) await user.click(card(seat));
+  expect(confirm).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Finish voting" }));
+  expect(confirm).toHaveBeenCalledExactlyOnceWith(hands, expect.any(Function));
+  expect(h.accepted).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Ledger" }));
+  const commit = confirm.mock.calls[0]![1];
+  act(() => {
+    commit();
+    commit();
+  });
+  expect(h.accepted).toHaveBeenCalledExactlyOnceWith({
+    type: "car-crash.count-completed",
+    payload: {
+      votes: Object.fromEntries(Array.from({ length: hands }, (_, i) => [i + 1, true])),
+      result: { eliminate: hands > 5, seats: [4, 6], yesVotes: hands, eligibleVoters: 10 },
+    },
+  });
+  expect(h.game()).toEqual(h.replay());
+});
+
+it("rejects an old collective count even if corrected hands have the same total", async () => {
+  const user = userEvent.setup();
+  const confirm = vi.fn<(count: number, commit: () => void) => void>();
+  const h = mount("ledger", collectiveDecision(), false, confirm);
+  await user.click(card(1));
+  const finish = screen.getByRole("button", { name: "Finish voting" });
+  await user.click(finish);
+  expect(confirm).toHaveBeenCalledExactlyOnceWith(1, expect.any(Function));
+  await user.click(card(1));
+  await user.click(card(2));
+  act(confirm.mock.calls[0]![1]);
+  expect(h.accepted).not.toHaveBeenCalled();
+  expect(h.game().carCrashVotes).toEqual({ 1: false, 2: true });
+  await user.click(finish);
+  act(confirm.mock.calls[1]![1]);
+  expect(h.accepted).toHaveBeenCalledOnce();
+  expect(h.game().carCrashVotes).toEqual({ 1: false, 2: true });
+  expect(h.game()).toEqual(h.replay());
+});
+
+it("invalidates a count as soon as the host corrects a hand, before the next render", () => {
+  const confirm = vi.fn<(count: number, commit: () => void) => void>();
+  const h = mount("table", collectiveDecision(), false, confirm);
+  fireEvent.click(screen.getByRole("button", { name: "Finish voting" }));
+  const commit = confirm.mock.calls[0]![1];
+  act(() => {
+    fireEvent.click(card(3));
+    commit();
+  });
+  expect(h.accepted).not.toHaveBeenCalled();
+  expect(h.game().carCrashVotes).toEqual({ 3: true });
+});
 
 for (const view of ["table", "ledger"] as const) {
   describe(`${view} collective card actions through GameScreen`, () => {

@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+from tempfile import mkdtemp
 import time
 import wave
 
@@ -122,12 +123,31 @@ def render(model, lang, style, sample, text, names):
     return dict(version=1, language=lang, tone=style, clips=pcm, names=names)
 
 
-def main():
-    os.umask(0o077)
+def options():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('config', type=Path, help='Private JSON with paths relative to its directory')
     parser.add_argument('--language', choices=['ru', 'en'], action='append')
-    parser.add_argument('--tone', choices=STYLES, action='append')
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--tone', choices=STYLES, action='append')
+    selection.add_argument('--audition', choices=('authoritative', 'theatrical'),
+                           help='Use one approved reference in a fresh trial directory')
+    return parser
+
+
+def output(root, args):
+    dest = root / 'Voices'
+    if dest.is_symlink():
+        raise ValueError('Refusing linked voice folder')
+    dest.mkdir(mode=0o700, exist_ok=True)
+    if args.audition:
+        trial = Path(mkdtemp(prefix=f'trial-{args.audition}-', dir=dest))
+        return trial, [args.audition]
+    return dest, args.tone or STYLES
+
+
+def main():
+    os.umask(0o077)
+    parser = options()
     args = parser.parse_args()
     root = args.config.resolve().parent
     if root.is_relative_to(Path(__file__).resolve().parents[2]):
@@ -137,24 +157,24 @@ def main():
     if (not isinstance(names, list) or len(names) > 32 or
             any(not isinstance(n, str) or not n.strip() or len(n) > 50 or not n.isprintable() for n in names)):
         parser.error('Use up to 32 short public nicknames')
-    dest = root / 'Voices'
-    if dest.is_symlink():
-        parser.error('Refusing linked voice folder')
-    dest.mkdir(mode=0o700, exist_ok=True)
+    try:
+        dest, styles = output(root, args)
+    except ValueError as error:
+        parser.error(str(error))
     os.environ.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', HF_HUB_DISABLE_TELEMETRY='1')
     from mlx_audio.tts.utils import load_model
     model = load_model(str((root / config['model']).resolve(strict=True)))
     if model.sample_rate != RATE or not model.speech_tokenizer.has_encoder:
         raise ValueError('Expected a 24 kHz base model with a speech encoder')
     for lang in args.language or ['ru', 'en']:
-        for style in args.tone or STYLES:
+        for style in styles:
             take = config['references'][style]
             start = time.monotonic()
             pack = render(model, lang, style, root / take['path'], take['text'], names)
             path = dest / f'{lang}-{style}-{time.time_ns()}.atlas'
             with path.open('x', encoding='utf-8') as out:
                 json.dump(pack, out, ensure_ascii=False, separators=(',', ':'))
-            print(path.name, len(pack['clips']), 'clips, seconds:', round(time.monotonic() - start, 1), flush=True)
+            print(path.relative_to(root / 'Voices'), len(pack['clips']), 'clips, seconds:', round(time.monotonic() - start, 1), flush=True)
 
 
 if __name__ == '__main__':
