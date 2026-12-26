@@ -19,6 +19,7 @@ export function useController(
   const link = useRef<Link | null>(null);
   const stamp = useRef(0);
   const [completion, setCompletion] = useState(false);
+  const [hybrid, setHybrid] = useState(false);
   const sequence = useRef(0);
   const pending = useRef<{ id: number; ended: () => void } | null>(null);
   const paired = phase === "paired";
@@ -30,6 +31,7 @@ export function useController(
       stamp.current = 0;
       pending.current = null;
       setCompletion(false);
+      setHybrid(false);
       mute();
       setCapture("idle");
       setConsent(false);
@@ -69,6 +71,7 @@ export function useController(
           const [, clock, status, armed, problem, interrupted] = feedback;
           stamp.current = clock;
           setPhase("paired");
+          setHybrid(feedback[6] === "hybrid");
           setCapture(status);
           setConsent(armed);
           setWarning(problem);
@@ -89,6 +92,7 @@ export function useController(
   }, []);
   return {
     paired,
+    hybrid,
     soundLost,
     busy,
     cancel,

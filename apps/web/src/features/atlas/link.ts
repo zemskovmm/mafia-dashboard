@@ -2,7 +2,7 @@ import { requiredClips } from "./playback.js";
 
 export type Peer = { club: string; manager: string };
 export type Capture = "idle" | "waiting" | "recording" | "saving";
-export type Status = ["status", number, Capture, boolean, boolean, boolean];
+export type Status = ["status", number, Capture, boolean, boolean, boolean, "hybrid"?];
 export type Feedback = Status | ["ended", number];
 export type Command =
   | ["play", number, ...string[]]
@@ -15,7 +15,7 @@ export interface Link {
   send(message: Command | Feedback): void;
 }
 
-const publicKeys = new Set(requiredClips);
+const publicKeys = new Set([...requiredClips, "thanks"]);
 const validId = (id: unknown) => typeof id === "number" && Number.isSafeInteger(id) && id > 0;
 function isCommand([action, stamp, ...keys]: unknown[]) {
   if (action === "cancel" || action === "stop") return stamp === undefined;
@@ -33,7 +33,7 @@ function isFeedback(value: unknown[]) {
   if (value[0] === "ended") return value.length === 2 && validId(value[1]);
   const [action, stamp, capture, consent, warning, soundLost] = value;
   return (
-    value.length === 6 &&
+    (value.length === 6 || (value.length === 7 && value[6] === "hybrid")) &&
     action === "status" &&
     Number.isFinite(stamp) &&
     typeof capture === "string" &&

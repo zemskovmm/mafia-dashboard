@@ -18,6 +18,7 @@ export type Status =
   | "complete";
 type Action = () => void;
 type Port = {
+  hybrid?: boolean;
   host?: RoutineHost;
   timer: RefObject<TimerControlsHandle | null>;
   announce: (game: GameState, keys: string[], ended?: Action) => void;
@@ -44,6 +45,7 @@ export class GameHost {
   private resume?: Action;
   private sleepCalled = false;
   private readingCount = false;
+  private announcedNext?: number;
   private cadence: "off" | "running" | "done" = "off";
   private port!: Port;
 
@@ -212,11 +214,36 @@ export class GameHost {
     if (!this.state || !votes(this.state) || this.status !== "confirmVotes" || !this.valid())
       return;
     const reviewed = this.state;
+    const pair =
+      this.port.hybrid &&
+      reviewed.phase === "voting" &&
+      reviewed.day === 1 &&
+      reviewed.votingRound === "initial" &&
+      reviewed.turnOrder.length === 2;
+    const seat = reviewed.ballot?.selectedCandidateSeat;
+    const final = pair && seat === reviewed.turnOrder[1];
+    const next =
+      pair &&
+      seat === reviewed.turnOrder[0] &&
+      reviewed.players.some(
+        (p) => p.status === "active" && reviewed.voteAssignments[p.seat] === undefined,
+      )
+        ? reviewed.turnOrder[1]
+        : undefined;
+    const keys = final ? ["thanks"] : [`count${count}`];
+    if (next) keys.push(`vote${next}`);
     this.readingCount = true;
-    this.speak([`count${count}`], () => {
+    this.speak(keys, () => {
       this.readingCount = false;
       this.wait();
-      if (this.state === reviewed) commit();
+      if (this.state !== reviewed) return;
+      // Only the synchronous, accepted advance from this review can reuse its prompt.
+      this.announcedNext = next;
+      try {
+        commit();
+      } finally {
+        this.announcedNext = undefined;
+      }
     });
   }
   transition(before: GameState | null, after: GameState) {
@@ -267,8 +294,20 @@ export class GameHost {
     this.cancelEffect();
     this.clearClock();
     this.port.silence();
+    if (
+      this.announcedNext &&
+      before?.phase === "voting" &&
+      after.phase === "voting" &&
+      after.ballot?.selectedCandidateSeat === this.announcedNext
+    ) {
+      this.stopHands();
+      return true;
+    }
     this.enter(before, after);
     return true;
+  }
+  private stopHands() {
+    this.delay(1000, () => this.speak(["stop"], () => this.wait()));
   }
   // Neither role availability nor a private result influences these public offsets.
   private checks() {
@@ -311,8 +350,7 @@ export class GameHost {
     this.speak(keys, () => {
       if (phase === "mafia-planning") return this.countdown(60);
       if (phase === "sheriff-identification") return this.countdown(10);
-      if (phase === "voting")
-        return this.delay(1000, () => this.speak(["stop"], () => this.wait()));
+      if (phase === "voting") return this.stopHands();
       if (speechKey(game)) {
         const seconds = phase === "goodbye-speech" ? 60 : getCurrentTurnDuration(game);
         if (seconds === 60 || seconds === 30) return this.countdown(seconds);

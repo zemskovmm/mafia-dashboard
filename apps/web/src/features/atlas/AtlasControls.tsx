@@ -254,6 +254,7 @@ export function AtlasControls({
   const label = playing ? "pauseHost" : status === "paused" ? "resumeHost" : "startHost";
   useLayoutEffect(() => {
     host.update({
+      hybrid: mac.paired && mac.hybrid,
       host: whole && !problem ? binding.auto : undefined,
       timer,
       announce,

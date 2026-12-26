@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getAuthSession, listClubs, type Club } from "../../api/client.js";
 import { I18nProvider, useMessages } from "../../i18n/I18nProvider.js";
-import { connect, type Command, type Link, type Peer } from "./link.js";
+import { connect, type Command, type Link, type Peer, type Status } from "./link.js";
+import { connectHybrid, type HybridVoice } from "./hybrid.js";
 import { CuePace, soundCheck } from "./CuePace.js";
 import { messages } from "./messages.js";
 import { AtlasAudio, readVoice, type Voice } from "./playback.js";
@@ -13,6 +14,10 @@ import "./room.css";
 const labels = {
   en: {
     title: "Atlas · Mac",
+    hybrid: "Hybrid · Russian · this Mac",
+    attach: "Connect local Studio (.atlaslink)",
+    detach: "Disconnect Studio",
+    attachError: "Start Studio on this Mac and choose its current link for this dashboard.",
     access: "Sign in to the dashboard as a club manager, then reopen this page.",
     back: "Dashboard",
     tips: "Select the room speaker and conference microphone on this Mac. Keep this page visible and the Mac awake. The iPad controls the game.",
@@ -31,6 +36,11 @@ const labels = {
   },
   ru: {
     title: "Атлас · Mac",
+    hybrid: "Гибрид · Русский · на этом Mac",
+    attach: "Подключить студию (.atlaslink)",
+    detach: "Отключить студию",
+    attachError:
+      "Запустите студию на этом Mac и выберите текущий файл подключения для этого сайта.",
     access: "Войдите на сайт как управляющий клубом и снова откройте эту страницу.",
     back: "На главную",
     tips: "На Mac выберите колонки зала и конференц-микрофон. Не сворачивайте страницу и не переводите Mac в спящий режим. Управляйте игрой с iPad.",
@@ -113,6 +123,9 @@ function Station({
     audio.brisk = brisk;
   }, [audio, brisk]);
   const [pack, setPack] = useState<{ voice: Voice; raw: string }>();
+  const [hybrid, setHybrid] = useState<HybridVoice>();
+  const play = (keys: string[], ended?: () => void) =>
+    hybrid ? audio.stream(hybrid, keys, ended) : audio.play(pack!.voice.clips, keys, ended);
   const [remembered, setRemembered] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -130,6 +143,10 @@ function Station({
   });
   useEffect(() => {
     let stale = false;
+    const hide = () => {
+      if (document.hidden) audio.cancel();
+    };
+    document.addEventListener("visibilitychange", hide);
     void loadRoomVoice(owner)
       .then((raw) => {
         if (stale || raw === undefined) return;
@@ -145,6 +162,7 @@ function Station({
       });
     return () => {
       stale = true;
+      document.removeEventListener("visibilitychange", hide);
       generation.current++;
       link.current?.close();
       audio.dispose();
@@ -152,19 +170,22 @@ function Station({
   }, [audio, label, owner]);
   useLayoutEffect(() => {
     if (!paired) return;
-    const update = () =>
-      link.current?.send([
+    const update = () => {
+      const status: Status = [
         "status",
         performance.now(),
         room.status,
         room.consent,
         !!room.warning,
         soundLost,
-      ]);
+      ];
+      if (hybrid) status[6] = "hybrid";
+      link.current?.send(status);
+    };
     update();
     const timer = window.setInterval(update, 500);
     return () => clearInterval(timer);
-  }, [paired, room.status, room.consent, room.warning, soundLost]);
+  }, [paired, room.status, room.consent, room.warning, soundLost, hybrid]);
   const leave = (message: string) => {
     generation.current++;
     link.current?.close();
@@ -179,7 +200,7 @@ function Station({
     setError(message);
   };
   async function pair() {
-    if (!pack || phase !== "idle" || busy) return;
+    if ((!pack && !hybrid) || phase !== "idle" || busy) return;
     audio.cancel();
     const ticket = ++generation.current;
     setPhase("waiting");
@@ -205,17 +226,14 @@ function Station({
               case "speak": {
                 if (!canPlay.current) break;
                 const [, , id, ...keys] = command;
-                void audio
-                  .play(pack.voice.clips, keys, () => {
-                    if (ticket === generation.current && canPlay.current)
-                      link.current?.send(["ended", id]);
-                  })
-                  .catch(failure);
+                void play(keys, () => {
+                  if (ticket === generation.current && canPlay.current)
+                    link.current?.send(["ended", id]);
+                }).catch(failure);
                 break;
               }
               case "play":
-                if (canPlay.current)
-                  void audio.play(pack.voice.clips, command.slice(2) as string[]).catch(failure);
+                if (canPlay.current) void play(command.slice(2) as string[]).catch(failure);
                 break;
               case "cancel":
                 audio.cancel();
@@ -248,6 +266,21 @@ function Station({
       setSoundLost(false);
     } catch {
       // Keep the warning and manual retry available; do not interrupt the mic.
+    }
+  }
+  async function attach(file: File) {
+    audio.cancel();
+    setBusy(true);
+    setError("");
+    setPack(undefined);
+    try {
+      if (file.size > 1024) throw Error("Invalid link");
+      const voice = await connectHybrid(await file.text());
+      setHybrid(() => voice);
+    } catch {
+      setError(label("attachError"));
+    } finally {
+      setBusy(false);
     }
   }
   async function load(file: File) {
@@ -293,14 +326,15 @@ function Station({
         ))}
       </select>
       <small>{label("tips")}</small>
+      {hybrid && <strong>{label("hybrid")}</strong>}
       {pack && (
         <strong>
           {t("voice")} · {t(pack.voice.language)} · {t(pack.voice.tone)}
         </strong>
       )}
-      {pack && (
+      {(pack || hybrid) && (
         <div className="atlas-actions">
-          <CuePace brisk={brisk} onChange={setBrisk} />
+          {!hybrid && <CuePace brisk={brisk} onChange={setBrisk} />}
           {phase === "idle" && (
             <>
               <button
@@ -308,9 +342,7 @@ function Station({
                 disabled={locked}
                 onClick={() => {
                   setError("");
-                  void audio
-                    .play(pack.voice.clips, soundCheck)
-                    .catch(() => setError(t("soundError")));
+                  void play(soundCheck).catch(() => setError(t("soundError")));
                 }}
               >
                 {t("test")}
@@ -324,7 +356,34 @@ function Station({
       )}
       {phase === "idle" ? (
         <>
-          {!remembered && (
+          {hybrid ? (
+            <button
+              type="button"
+              disabled={locked}
+              onClick={() => {
+                audio.dispose();
+                setHybrid(undefined);
+                setError("");
+              }}
+            >
+              {label("detach")}
+            </button>
+          ) : (
+            <label className="atlas-import">
+              {label("attach")}
+              <input
+                type="file"
+                accept=".atlaslink"
+                disabled={locked}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (file) void attach(file);
+                  event.target.value = "";
+                }}
+              />
+            </label>
+          )}
+          {!hybrid && !remembered && (
             <label className="atlas-import">
               {t("import")}
               <input
@@ -339,7 +398,7 @@ function Station({
               />
             </label>
           )}
-          {(pack || remembered) && (
+          {!hybrid && (pack || remembered) && (
             <>
               <button type="button" disabled={locked} onClick={() => void remember()}>
                 {label(remembered ? "forget" : "save")}
@@ -350,7 +409,7 @@ function Station({
           <button
             type="button"
             className="atlas-enable"
-            disabled={!pack || locked}
+            disabled={(!pack && !hybrid) || locked}
             onClick={() => void pair()}
           >
             {label("show")}

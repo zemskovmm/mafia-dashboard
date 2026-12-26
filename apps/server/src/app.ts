@@ -295,6 +295,15 @@ export const buildApp = async ({
   });
   app.addHook("onRequest", async (request, reply) => {
     reply.header("permissions-policy", "picture-in-picture=()");
+    // Only the dedicated Mac playback document can contact the local cue engine.
+    if (request.method === "GET" && request.url === "/?atlas=room") {
+      const policy = reply.getHeader("content-security-policy");
+      if (typeof policy === "string")
+        reply.header(
+          "content-security-policy",
+          policy.replace("connect-src 'self';", "connect-src 'self' http://127.0.0.1:49736/cue;"),
+        );
+    }
     if (request.url.startsWith("/api/")) reply.header("cache-control", "no-store");
   });
   const store = selectedStores.events;

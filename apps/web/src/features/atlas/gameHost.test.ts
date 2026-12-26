@@ -1,9 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { type GameState } from "@mafia/game-domain";
+import { applyGameEvent, resolveVote, type GameState } from "@mafia/game-domain";
 import { GameHost } from "./gameHost.js";
 import { position } from "./practice.js";
 
-function mount(initial: GameState) {
+function mount(initial: GameState, hybrid = false) {
   vi.useFakeTimers();
   let game = initial;
   const notify = vi.fn();
@@ -13,6 +13,7 @@ function mount(initial: GameState) {
   const timer = { start: vi.fn(), freeze: vi.fn(), occupied: () => false, clearOwned: vi.fn() };
   const announce = vi.fn<(game: GameState, keys: string[], end?: () => void) => void>();
   controller.update({
+    hybrid,
     host: { current: () => game, allows, request },
     timer: { current: timer },
     announce,
@@ -43,6 +44,98 @@ function mount(initial: GameState) {
   };
 }
 afterEach(() => vi.useRealTimers());
+
+function ballot(count: number) {
+  let game = applyGameEvent(position("ballot").game, {
+    type: "turn.completed",
+    payload: { seat: 10 },
+  });
+  for (let voterSeat = 1; voterSeat <= count; voterSeat++) {
+    game = applyGameEvent(game, {
+      type: "vote.recorded",
+      payload: { voterSeat, candidateSeat: 7 },
+    });
+  }
+  return game;
+}
+
+it.each([4, 5])(
+  "joins the confirmed %i votes to the second call without assuming a tie",
+  (count) => {
+    const first = ballot(count);
+    const second = applyGameEvent(first, {
+      type: "voting.candidate-selected",
+      payload: { candidateSeat: 8 },
+    });
+    const h = mount(first, true);
+    const next = vi.fn(() => h.change(second));
+    const finish = vi.fn(() =>
+      h.change(
+        applyGameEvent(second, {
+          type: "voting.resolved",
+          payload: {
+            voteAssignments: second.voteAssignments as Record<number, number>,
+            result: resolveVote(second),
+          },
+        }),
+      ),
+    );
+    expect(h.keys()).toEqual([["voting", "player7", "player8", "vote7"]]);
+    h.end();
+    vi.advanceTimersByTime(1000);
+    expect(h.keys().at(-1)).toEqual(["stop"]);
+    h.end();
+    h.controller.confirm(count, next);
+    expect(h.keys().at(-1)).toEqual([`count${count}`, "vote8"]);
+    expect(next).not.toHaveBeenCalled();
+    h.end();
+    expect(next).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(1000);
+    expect(h.keys().slice(-2)).toEqual([[`count${count}`, "vote8"], ["stop"]]);
+    h.end();
+    vi.advanceTimersByTime(30000);
+    expect(h.keys().at(-1)).toEqual(["stop"]);
+    h.controller.confirm(10 - count, finish);
+    expect(h.keys().at(-1)).toEqual(["thanks"]);
+    expect(finish).not.toHaveBeenCalled();
+    h.end();
+    h.end();
+    expect(finish).toHaveBeenCalledOnce();
+    if (count === 5) expect(h.keys().at(-1)).toEqual(["tie", "player7", "short"]);
+    else expect(h.keys().flat()).not.toContain("tie");
+  },
+);
+
+it("discards a stale combined prompt when hands change and does not invent a next ballot when all voted", () => {
+  const first = ballot(4);
+  const h = mount(first, true);
+  h.end();
+  vi.advanceTimersByTime(1000);
+  h.end();
+  const next = vi.fn();
+  h.controller.confirm(4, next);
+  h.change(
+    applyGameEvent(first, { type: "vote.recorded", payload: { voterSeat: 5, candidateSeat: 7 } }),
+  );
+  h.end();
+  expect(next).not.toHaveBeenCalled();
+  h.controller.confirm(5, next);
+  expect(h.keys().at(-1)).toEqual(["count5", "vote8"]);
+  h.change(ballot(10));
+  h.end();
+  h.controller.confirm(10, next);
+  expect(h.keys().at(-1)).toEqual(["count10"]);
+  expect(next).not.toHaveBeenCalled();
+});
+
+it("keeps numeric readback for a repeat ballot in hybrid mode", () => {
+  const h = mount({ ...position("deadlock").game, votingRound: "repeat" }, true);
+  h.end();
+  vi.advanceTimersByTime(1000);
+  h.end();
+  h.controller.confirm(3, vi.fn());
+  expect(h.keys().at(-1)).toEqual(["count3"]);
+});
 
 it("declines an authorization that became ineligible without starting a clock", () => {
   const h = mount(position("checks").game);

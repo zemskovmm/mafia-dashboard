@@ -1,3 +1,5 @@
+import type { HybridVoice } from "./hybrid.js";
+
 export const tones = ["calm", "authoritative", "theatrical", "friendly"] as const;
 export interface Voice {
   language: "ru" | "en";
@@ -108,11 +110,14 @@ export class AtlasAudio {
   onInterruption?: () => void;
   private generation = 0;
   private sources: AudioBufferSourceNode[] = [];
+  private streaming?: AbortController;
   private context?: AudioContext;
   private buffers = new Map<string, AudioBuffer>();
   constructor(private readonly create = () => new AudioContext()) {}
   cancel() {
     this.generation++;
+    this.streaming?.abort();
+    this.streaming = undefined;
     for (const node of this.sources) {
       node.onended = null;
       try {
@@ -156,6 +161,63 @@ export class AtlasAudio {
     } catch (error) {
       if (generation === this.generation && ctx === this.context) this.closeContext();
       throw error;
+    }
+  }
+  async stream(voice: HybridVoice, keys: string[], ended?: () => void) {
+    this.cancel();
+    const generation = this.generation;
+    const controller = (this.streaming = new AbortController());
+    let watchdog: number | undefined;
+    const arm = () => {
+      clearTimeout(watchdog);
+      watchdog = window.setTimeout(() => controller.abort(), 4000);
+    };
+    try {
+      const context = await this.unlock();
+      if (generation !== this.generation) return;
+      let next = 0;
+      let pending = 0;
+      let complete = false;
+      const finish = () => {
+        if (complete && !pending && generation === this.generation && context.state === "running") {
+          complete = false;
+          ended?.();
+        }
+      };
+      arm();
+      for await (const pcm of voice(keys, controller.signal)) {
+        if (generation !== this.generation) return;
+        controller.signal.throwIfAborted();
+        if (context.state !== "running") throw Error("Audio interrupted");
+        arm();
+        const buffer = context.createBuffer(1, pcm.length, 24000);
+        buffer.copyToChannel(pcm, 0);
+        const node = context.createBufferSource();
+        node.buffer = buffer;
+        this.sources.push(node);
+        node.connect(context.destination);
+        pending++;
+        node.onended = () => {
+          if (!node.onended) return;
+          node.onended = null;
+          pending--;
+          finish();
+        };
+        const at = Math.max(next, context.currentTime + (next ? 0 : 0.02));
+        node.start(at);
+        next = at + buffer.duration;
+      }
+      controller.signal.throwIfAborted();
+      if (!next || context.state !== "running") throw Error("No playback");
+      complete = true;
+      finish();
+    } catch (error) {
+      if (generation === this.generation) {
+        this.cancel();
+        throw error;
+      }
+    } finally {
+      clearTimeout(watchdog);
     }
   }
   async play(clips: Map<string, string>, keys: string[], ended?: () => void) {

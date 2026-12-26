@@ -20,6 +20,8 @@ import {
 } from "../../packages/game-domain/src/index.ts";
 
 const wholeGame = process.argv.includes("--whole-game");
+const hybrid = process.argv.includes("--hybrid");
+const requests = [];
 const origin = "http://127.0.0.1:57831";
 const club = {
   id: "991563f2-4cbb-4a2d-b1ab-aef8df48b15b",
@@ -130,6 +132,30 @@ async function device(mac) {
   await page.route("**/*", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
+    if (hybrid && mac && url.href === "http://127.0.0.1:49736/cue") {
+      // Intercept the exact loopback URL. Never contact an installed voice service.
+      const headers = {
+        "access-control-allow-origin": origin,
+        "access-control-allow-methods": "POST",
+        "access-control-allow-headers": "content-type, x-atlas-session",
+      };
+      if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
+      assert.equal(request.method(), "POST");
+      assert.equal(request.headers()["x-atlas-session"], "a".repeat(64));
+      const keys = request.postDataJSON();
+      requests.push(keys);
+      const frame = wav.subarray(44, 24044).toString("base64");
+      if (!keys.length)
+        return route.fulfill({
+          headers,
+          json: { stop: frame, warning: frame, expiry: frame, thanks: frame },
+        });
+      return route.fulfill({
+        headers,
+        contentType: "application/x-atlas-pcm",
+        body: `${frame}\n`.repeat(4) + "end\n",
+      });
+    }
     if (url.origin !== origin) return route.abort();
     const path = url.pathname;
     if (path.startsWith("/api/") || path.startsWith("/health/")) {
@@ -325,11 +351,52 @@ async function benchmark(pace, gapMs) {
     ),
   );
 }
-let mac, tablet;
-try {
+async function verifyHybrid() {
+  const mac = await device(true);
+  await mac.getByLabel("Connect local Studio (.atlaslink)").setInputFiles({
+    name: "Room.atlaslink",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ version: 1, origin, session: "a".repeat(64) })),
+  });
+  await button(mac, "Sound check").click();
+  await mac.waitForFunction(() => window.meter.starts === 4);
+  await button(mac, "Stop sound").click();
+  await button(mac, "Show pairing code").click();
+  const code = await mac.getByLabel("Mac pairing code").innerText();
+  const tablet = await device(false);
+  await button(tablet, "Next player").waitFor();
+  await button(tablet, "Atlas").tap();
+  await tablet.getByLabel("Mac pairing code").fill(code);
+  await button(tablet, "Pair Mac").tap();
+  await tablet.getByText("Mac connected", { exact: true }).waitFor();
+  await tablet.evaluate(() => {
+    const m = window.meter;
+    m.pending = 9999;
+    m.sent = window.performance.now();
+    m.channel.send(JSON.stringify(["speak", m.stamp, m.pending, "thanks"]));
+  });
+  await tablet.waitForFunction(() => window.meter.ack > 0);
+  assert.deepEqual(requests, [[], ["morning", "player1", "minute"]]);
+  await tablet.getByLabel("Automate whole game").check();
+  await button(tablet, "Close").tap();
+  await button(tablet, "Start Auto").tap();
+  await mac.waitForFunction(() => window.meter.starts === 9);
+  await tablet.waitForTimeout(1200);
+  assert.equal(await button(tablet, "Pause timer").count(), 0);
+  await button(tablet, "Pause timer").waitFor();
+  assert.deepEqual(requests, [[], ["morning", "player1", "minute"], ["player1", "minute"]]);
+  await button(tablet, "Mute Atlas").tap();
+  assert.deepEqual(await tablet.evaluate(() => [window.meter.starts, window.meter.mic]), [0, 0]);
+  assert.equal(await mac.evaluate(() => window.meter.mic), 0);
+  assert.deepEqual(errors, []);
+  console.log(
+    "Paired hybrid: no pack, single warmup, prepared thanks, streamed speaker, timer gated on final frame, no microphone.",
+  );
+}
+async function verifyPack() {
   await benchmark("Original", 80);
   await benchmark("Brisk", 35);
-  mac = await device(true);
+  const mac = await device(true);
   await mac
     .getByLabel("Import voice packs")
     .setInputFiles({ name: "test.atlas", mimeType: "application/json", buffer: pack });
@@ -354,7 +421,7 @@ try {
   await button(mac, "Show pairing code").click();
   const code = await mac.getByLabel("Mac pairing code").innerText();
   assert.match(code, /^\d{6}$/);
-  tablet = await device(false);
+  const tablet = await device(false);
   await button(tablet, "Next player").waitFor();
   await button(tablet, "Atlas").tap();
   await tablet.getByLabel("Mac pairing code").fill(code);
@@ -458,6 +525,10 @@ try {
   console.log(
     `Paired two Chromium contexts (${wholeGame ? "whole game" : "one round"}). Silent until requested, 3 Mac clips cancelled. Timed a full speech, warned, called time, saved and replayed one handover, started the second clock. Synthetic recording decoded (${duration.toFixed(2)} s), mute independent, disconnect stopped capture, voice restored and forgotten.`,
   );
+}
+try {
+  if (hybrid) await verifyHybrid();
+  else await verifyPack();
 } catch (error) {
   console.error(errors);
   throw error;

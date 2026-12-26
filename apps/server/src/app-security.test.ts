@@ -83,6 +83,25 @@ const expectSecurityHeaders = (
 };
 
 describe("server HTTP security policy", () => {
+  it("only allows the fixed hybrid loopback endpoint on the Mac room entry", async () => {
+    const app = await buildLimitedAuthApp();
+    try {
+      for (const url of ["/", "/?atlas=room", "/api/health", "/?atlas=room&other=1"]) {
+        const { headers } = await app.inject({ method: "GET", url });
+        const connect = String(headers["content-security-policy"])
+          .split(";")
+          .find((s) => s.startsWith("connect-src"));
+        expect(connect).toBe(
+          url === "/?atlas=room"
+            ? "connect-src 'self' http://127.0.0.1:49736/cue"
+            : "connect-src 'self'",
+        );
+      }
+    } finally {
+      await app.close();
+    }
+  });
+
   it("pairs one Atlas controller only for the same manager and club, without game storage", async () => {
     const club = "991563f2-4cbb-4a2d-b1ab-aef8df48b15b";
     const other = "4be44cc1-eaa2-43fa-97dc-a256e9b8734a";
